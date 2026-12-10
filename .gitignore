@@ -1,0 +1,21 @@
+# Android / Gradle
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+*.hprof
+captures/
+.kotlin/
+
+# Web
+web/node_modules/
+web/.next/
+web/.env*.local
+web/.env
+
+# Log e file temporanei
+*.log
+build_*.txt
+err.txt

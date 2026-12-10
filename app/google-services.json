@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "3217662602",
+    "project_id": "food-manager-76a62",
+    "storage_bucket": "food-manager-76a62.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:3217662602:android:41cb64bba7fb959c078373",
+        "android_client_info": {
+          "package_name": "com.seren.foodmanager"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "3217662602-g3n1oopbfctqnu129r2mobtsg8k5mec7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.seren.foodmanager",
+            "certificate_hash": "60c032f35205a31bb65b85a2e02abb46283aaf6a"
+          }
+        },
+        {
+          "client_id": "3217662602-fodi8kgt8ocl9fh91gd0tm1mt70dfguv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkmFhcs7JcnTvT3Dxd-u2OhUEVxPxaucA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "3217662602-fodi8kgt8ocl9fh91gd0tm1mt70dfguv.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

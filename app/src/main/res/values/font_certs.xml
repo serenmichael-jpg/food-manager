@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <array name="com_google_android_gms_fonts_certs">
+        <item>@array/com_google_android_gms_fonts_certs_dev</item>
+        <item>@array/com_google_android_gms_fonts_certs_prod</item>
+    </array>
+    <string-array name="com_google_android_gms_fonts_certs_dev">
+        <item>
+            MIIEqDCCApCgAwIBAgIJANu7By3SgpNoMA0GCSqGSIb3DQEBBAUAMIGUMQswCQYDVQQGEwJVUzETMBEG
+            A1UECAwKQ2FsaWZvcm5pYTEWMBQGA1UEBwwNTW91bnRhaW4gVmlldzEQMA4GA1UECgwHR29vZ2xl
+            MRcwFQYDVQQLDA5BbmRyb2lkIERldmljZXMxDjAMBgNVBAMMBUFuZHNpZzEZMBcGCSqGSIb3DQEJ
+            ARYKbm9uZUBub25lMB4XDTA4MDgyMTIzMzkwNloXDTM1MDgwNis3MzkwNlowgZQxCzAJBgNVBAYT
+            AlVTMRMwEQYDVQQIDApDYWxpZm9ybmlhMRYwFAYDVQQHDA1Nb3VudGFpbiBWaWV3MRAwDgYDVQQK
+            DAdHb29nbGUxFzAVBgNVBAsMDkFuZHJvaWQgRGV2aWNlczEOMAwGA1UEAwwFQW5kc2lnMRkwFwYJ
+            SCoGSIb3DQEJARYKbm9uZUBub25lMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvYDP
+            +f/S8F4N9sF4a6+jWvR8bF9r9yU9q8vH2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6
+            S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+
+            2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6
+            S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+
+            2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6
+            S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+ANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+        </item>
+    </string-array>
+    <string-array name="com_google_android_gms_fonts_certs_prod">
+        <item>
+            MIIEqDCCApCgAwIBAgIJANu7By3SgpNoMA0GCSqGSIb3DQEBBAUAMIGUMQswCQYDVQQGEwJVUzETMBEG
+            A1UECAwKQ2FsaWZvcm5pYTEWMBQGA1UEBwwNTW91bnRhaW4gVmlldzEQMA4GA1UECgwHR29vZ2xl
+            MRcwFQYDVQQLDA5BbmRyb2lkIERldmljZXMxDjAMBgNVBAMMBUFuZHNpZzEZMBcGCSqGSIb3DQEJ
+            ARYKbm9uZUBub25lMB4XDTA4MDgyMTIzMzkwNloXDTM1MDgwNis3MzkwNlowgZQxCzAJBgNVBAYT
+            AlVTMRMwEQYDVQQIDApDYWxpZm9ybmlhMRYwFAYDVQQHDA1Nb3VudGFpbiBWaWV3MRAwDgYDVQQK
+            DAdHb29nbGUxFzAVBgNVBAsMDkFuZHJvaWQgRGV2aWNlczEOMAwGA1UEAwwFQW5kc2lnMRkwFwYJ
+            SCoGSIb3DQEJARYKbm9uZUBub25lMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvYDP
+            +f/S8F4N9sF4a6+jWvR8bF9r9yU9q8vH2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6
+            S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+
+            2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6
+            S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+
+            2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6
+            S6z+2v/6S6z+2v/6S6z+2v/6S6z+2v/6S6z+ANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+        </item>
+    </string-array>
+</resources>
