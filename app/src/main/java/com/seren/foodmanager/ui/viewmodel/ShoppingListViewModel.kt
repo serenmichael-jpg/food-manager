@@ -79,7 +79,9 @@ class ShoppingListViewModel @Inject constructor(
                 familyId = familyId,
                 name = name.trim(),
                 quantity = quantity.trim(),
-                category = category.ifBlank { "Altro" },
+                category = category.ifBlank {
+                    com.seren.foodmanager.utils.ShoppingCategories.guess(name)
+                },
                 addedBy = userId,
                 source = ItemSource.MANUAL
             ))
@@ -117,10 +119,26 @@ class ShoppingListViewModel @Inject constructor(
         }
     }
 
-    fun updateItem(item: ShoppingItem, newName: String, newQuantity: String) {
+    fun updateItem(item: ShoppingItem, newName: String, newQuantity: String, newCategory: String? = null) {
         if (newName.isBlank()) return
         viewModelScope.launch {
-            repository.updateItem(item.copy(name = newName.trim(), quantity = newQuantity.trim()))
+            repository.updateItem(
+                item.copy(
+                    name = newName.trim(),
+                    quantity = newQuantity.trim(),
+                    category = newCategory?.ifBlank { null } ?: item.category
+                )
+            )
+        }
+    }
+
+    /** "Comprato": l'articolo va subito tra i recenti (archiviato), come il vecchio cestino. */
+    fun markBought(item: ShoppingItem) = archiveItem(item)
+
+    /** Annulla l'ultima azione rimettendo l'articolo esattamente com'era. */
+    fun undo(original: ShoppingItem) {
+        viewModelScope.launch {
+            repository.updateItem(original)
         }
     }
 
