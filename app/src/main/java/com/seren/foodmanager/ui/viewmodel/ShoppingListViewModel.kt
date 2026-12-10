@@ -45,6 +45,20 @@ data class ShoppingListUiState(
         }
 }
 
+/** Chiave per riconoscere i doppioni nei Recenti: nome senza maiuscole e spazi in più. */
+fun recentKey(name: String): String = name.trim().lowercase().replace(Regex("\\s+"), " ")
+
+/**
+ * Recenti senza doppioni: un solo articolo per nome (il più recente) e niente articoli
+ * che sono già in lista.
+ */
+fun dedupedRecents(items: List<ShoppingItem>): List<ShoppingItem> {
+    val activeKeys = items.filter { !it.archived }.map { recentKey(it.name) }.toSet()
+    return items.filter { it.archived && recentKey(it.name) !in activeKeys }
+        .groupBy { recentKey(it.name) }
+        .map { (_, copies) -> copies.maxByOrNull { it.createdAt } ?: copies.first() }
+}
+
 @HiltViewModel
 class ShoppingListViewModel @Inject constructor(
     private val repository: ShoppingListRepository
@@ -64,7 +78,34 @@ class ShoppingListViewModel @Inject constructor(
                             isLoading = false
                         )
                     }
+                    cleanupArchivedDuplicates(familyId, items)
                 }
+        }
+    }
+
+    private val cleaningIds = mutableSetOf<String>()
+
+    /**
+     * Controllo dei doppi nei Recenti: se ci sono più copie archiviate con lo stesso nome
+     * tiene solo la più recente ed elimina le altre. Gira a ogni aggiornamento della lista,
+     * così i doppioni già presenti spariscono e non possono riformarsi.
+     */
+    private fun cleanupArchivedDuplicates(familyId: String, items: List<ShoppingItem>) {
+        val extras = items.filter { it.archived }
+            .groupBy { recentKey(it.name) }
+            .values
+            .filter { it.size > 1 }
+            .flatMap { copies ->
+                val keep = copies.maxByOrNull { it.createdAt } ?: copies.first()
+                copies.filter { it.id != keep.id }
+            }
+            .filter { it.id !in cleaningIds }
+        if (extras.isEmpty()) return
+        cleaningIds += extras.map { it.id }
+        viewModelScope.launch {
+            extras.forEach { dup ->
+                try { repository.deleteItem(familyId, dup.id) } catch (_: Exception) { cleaningIds -= dup.id }
+            }
         }
     }
 
@@ -98,15 +139,38 @@ class ShoppingListViewModel @Inject constructor(
         }
     }
 
+    /** Copie archiviate (Recenti) con lo stesso nome di [item], escluso [item] stesso. */
+    private fun archivedDuplicatesOf(item: ShoppingItem): List<ShoppingItem> {
+        val key = recentKey(item.name)
+        return _uiState.value.items.filter { it.archived && it.id != item.id && recentKey(it.name) == key }
+    }
+
+    /** Elimina le copie doppie nei Recenti: ne resta una sola per nome. */
+    private suspend fun removeArchivedDuplicates(item: ShoppingItem) {
+        archivedDuplicatesOf(item).forEach { dup ->
+            repository.deleteItem(dup.familyId.ifBlank { item.familyId }, dup.id)
+        }
+    }
+
     fun archiveItem(item: ShoppingItem) {
         viewModelScope.launch {
             repository.updateItem(item.copy(archived = true, quantity = "", checked = false))
+            removeArchivedDuplicates(item)
         }
     }
 
     fun restoreArchivedItem(item: ShoppingItem, newQuantity: String) {
         viewModelScope.launch {
             repository.updateItem(item.copy(archived = false, checked = false, quantity = newQuantity.trim()))
+            removeArchivedDuplicates(item)
+        }
+    }
+
+    /** Elimina definitivamente un articolo dai Recenti, insieme alle sue copie doppie. */
+    fun deleteRecent(familyId: String, item: ShoppingItem) {
+        viewModelScope.launch {
+            repository.deleteItem(familyId, item.id)
+            removeArchivedDuplicates(item)
         }
     }
 
@@ -115,6 +179,7 @@ class ShoppingListViewModel @Inject constructor(
             val checkedItems = _uiState.value.items.filter { it.checked && !it.archived }
             checkedItems.forEach { item ->
                 repository.updateItem(item.copy(archived = true, quantity = "", checked = false))
+                removeArchivedDuplicates(item)
             }
         }
     }

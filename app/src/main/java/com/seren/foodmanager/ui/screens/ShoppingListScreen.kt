@@ -33,6 +33,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.seren.foodmanager.data.model.ShoppingItem
 import com.seren.foodmanager.ui.viewmodel.ShoppingListViewModel
 import com.seren.foodmanager.ui.viewmodel.SortOption
+import com.seren.foodmanager.ui.viewmodel.dedupedRecents
 import com.seren.foodmanager.utils.ShoppingCategories
 import kotlinx.coroutines.launch
 
@@ -132,8 +133,8 @@ fun ShoppingListScreen(
 
             // ── Suggerimenti mentre scrivi ────────────────────────────────
             if (query.isNotEmpty()) {
-                val recentMatches = uiState.items
-                    .filter { it.archived && it.name.contains(query, ignoreCase = true) }
+                val recentMatches = dedupedRecents(uiState.items)
+                    .filter { it.name.contains(query, ignoreCase = true) }
                     .sortedBy { it.name.lowercase() }
                     .take(15)
                 LazyRow(
@@ -188,7 +189,8 @@ fun ShoppingListScreen(
             } else {
                 val display = uiState.displayItems
                 val activeItems = display.filter { !it.archived }
-                val archivedItems = display.filter { it.archived }
+                val recentIds = dedupedRecents(uiState.items).map { it.id }.toSet()
+                val archivedItems = display.filter { it.archived && it.id in recentIds }
                     .let { list ->
                         if (uiState.sortOption == SortOption.DEFAULT) list.sortedBy { it.name.lowercase() } else list
                     }
@@ -314,7 +316,7 @@ fun ShoppingListScreen(
             text = { Text("Verrà tolto anche dai recenti.") },
             confirmButton = {
                 Button(
-                    onClick = { viewModel.deleteItem(familyId, item.id); itemToDelete = null },
+                    onClick = { viewModel.deleteRecent(familyId, item); itemToDelete = null },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     shape = CircleShape
                 ) { Text("Elimina") }
