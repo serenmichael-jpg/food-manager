@@ -167,16 +167,21 @@ class ShoppingListRepositoryImpl @Inject constructor(
         addOrUpdateIngredients(familyId, recipe.ingredients, addedBy, ItemSource.FROM_RECIPE, recipe.id)
     }
 
-    override suspend fun addItemsFromMenu(familyId: String, weekId: String, addedBy: String) {
+    override suspend fun previewMenuImport(
+        familyId: String, weekId: String, includeAlreadyAdded: Boolean
+    ): com.seren.foodmanager.data.repository.MenuImportPreview {
         val menuDoc = firestore.collection("families").document(familyId)
             .collection("weeklyMenus").document(weekId).get().await()
-        val plan = menuDoc.toObject(com.seren.foodmanager.data.model.WeeklyPlan::class.java) ?: return
+        val plan = menuDoc.toObject(com.seren.foodmanager.data.model.WeeklyPlan::class.java)
+            ?: return com.seren.foodmanager.data.repository.MenuImportPreview()
 
-        val allSlots = plan.lunchSlots.values + plan.dinnerSlots.values + plan.breakfastSlots.values + plan.snackSlots.values +
-                       plan.lunchList.values.flatten() + plan.dinnerList.values.flatten() + 
-                       plan.breakfastList.values.flatten() + plan.snackList.values.flatten()
-        val recipeIds = allSlots.map { it.recipeId }.filter { it.isNotEmpty() }.distinct()
+        val added = plan.shoppingAddedKeys.toSet()
+        val withRecipe = plan.allEntries().filter { it.third.recipeId.isNotEmpty() }
+        val pending = withRecipe.filter { (type, date, slot) ->
+            includeAlreadyAdded || com.seren.foodmanager.data.model.WeeklyPlan.slotKey(type, date, slot) !in added
+        }
 
+        val recipeIds = pending.map { it.third.recipeId }.distinct()
         val recipesMap = recipeIds.mapNotNull { recipeId ->
             val recipe = firestore.collection("families").document(familyId)
                 .collection("recipes").document(recipeId).get().await()
@@ -184,8 +189,9 @@ class ShoppingListRepositoryImpl @Inject constructor(
             if (recipe != null) recipeId to recipe else null
         }.toMap()
 
-        val allIngredients = mutableListOf<com.seren.foodmanager.data.model.RecipeIngredient>()
-        for (slot in allSlots) {
+        // Ingredienti (riscalati sulle porzioni) con il nome del piatto da cui arrivano
+        val ingredientsWithDish = mutableListOf<Pair<com.seren.foodmanager.data.model.RecipeIngredient, String>>()
+        for ((_, _, slot) in pending) {
             val recipe = recipesMap[slot.recipeId] ?: continue
             val scaledIngredients = if (slot.servings != null && recipe.servings > 0) {
                 val targetServings = slot.servings
@@ -199,10 +205,69 @@ class ShoppingListRepositoryImpl @Inject constructor(
             } else {
                 recipe.ingredients
             }
-            allIngredients.addAll(scaledIngredients)
+            scaledIngredients.filter { it.name.isNotBlank() }.forEach { ingredientsWithDish.add(it to recipe.name) }
         }
-        
-        addOrUpdateIngredients(familyId, allIngredients, addedBy, ItemSource.FROM_MENU, "")
+
+        val items = ingredientsWithDish
+            .groupBy { it.first.name.trim().lowercase() }
+            .map { (key, list) ->
+                com.seren.foodmanager.data.repository.MenuImportItem(
+                    key = key,
+                    name = list.first().first.name.trim(),
+                    quantity = com.seren.foodmanager.utils.IngredientMerger.combineQuantities(
+                        list.map { "${it.first.quantity} ${it.first.unit}".trim() }
+                    ),
+                    recipes = list.map { it.second }.distinct()
+                )
+            }
+            .sortedBy { it.name.lowercase() }
+
+        return com.seren.foodmanager.data.repository.MenuImportPreview(
+            items = items,
+            ingredients = ingredientsWithDish.map { it.first },
+            slotKeys = pending.map { (type, date, slot) -> com.seren.foodmanager.data.model.WeeklyPlan.slotKey(type, date, slot) }.distinct(),
+            dishCount = pending.size,
+            alreadyAddedCount = withRecipe.size - pending.size
+        )
+    }
+
+    override suspend fun confirmMenuImport(
+        familyId: String, weekId: String,
+        preview: com.seren.foodmanager.data.repository.MenuImportPreview,
+        selectedNames: Set<String>, addedBy: String, allowAlreadyAdded: Boolean
+    ): Boolean {
+        if (preview.slotKeys.isEmpty()) return true
+        val menuRef = firestore.collection("families").document(familyId)
+            .collection("weeklyMenus").document(weekId)
+
+        // Prima "prenota" i piatti sul menù in modo atomico: se l'altro telefono
+        // li ha appena aggiunti, ci fermiamo e non raddoppiamo le quantità.
+        val claimed = firestore.runTransaction { tx ->
+            val snap = tx.get(menuRef)
+            @Suppress("UNCHECKED_CAST")
+            val already = (snap.get("shoppingAddedKeys") as? List<String>).orEmpty().toSet()
+            if (!allowAlreadyAdded && preview.slotKeys.any { it in already }) {
+                false
+            } else {
+                tx.update(menuRef, "shoppingAddedKeys",
+                    com.google.firebase.firestore.FieldValue.arrayUnion(*preview.slotKeys.toTypedArray()))
+                true
+            }
+        }.await()
+        if (!claimed) return false
+
+        val chosen = preview.ingredients.filter { it.name.trim().lowercase() in selectedNames }
+        try {
+            addOrUpdateIngredients(familyId, chosen, addedBy, ItemSource.FROM_MENU, "")
+        } catch (e: Exception) {
+            // Annulla la prenotazione così si può riprovare
+            runCatching {
+                menuRef.update("shoppingAddedKeys",
+                    com.google.firebase.firestore.FieldValue.arrayRemove(*preview.slotKeys.toTypedArray())).await()
+            }
+            throw e
+        }
+        return true
     }
 
     override suspend fun updateItem(item: ShoppingItem) {

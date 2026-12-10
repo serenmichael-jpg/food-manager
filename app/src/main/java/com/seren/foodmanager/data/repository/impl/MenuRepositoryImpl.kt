@@ -288,4 +288,87 @@ class MenuRepositoryImpl @Inject constructor(
             // Ignora
         }
     }
+
+    // ---------- Spostare un piatto / cambiare le porzioni ----------
+
+    private fun slotToMap(slot: MealSlot): Map<String, Any> {
+        val m = mutableMapOf<String, Any>("recipeId" to slot.recipeId, "recipeName" to slot.recipeName)
+        slot.servings?.let { m["servings"] = it }
+        return m
+    }
+
+    private fun matches(map: Map<String, Any?>, slot: MealSlot): Boolean {
+        val n = map["recipeName"] == slot.recipeName
+        return if (slot.recipeId.isNotEmpty()) n && map["recipeId"] == slot.recipeId else n
+    }
+
+    /**
+     * Toglie lo slot da (fromMeal, fromDate) e mette newSlot in (toMeal, toDate) in un'unica transazione,
+     * così entrambi i telefoni vedono sempre uno stato coerente. Se il piatto era già stato portato
+     * nella spesa, il segno "già in lista" lo segue nella nuova posizione.
+     */
+    private suspend fun relocate(
+        plan: WeeklyPlan, fromDate: String, fromMeal: String, slot: MealSlot,
+        toDate: String, toMeal: String, newSlot: MealSlot
+    ) {
+        val docRef = menuCollection(plan.familyId).document(plan.id)
+        firestore.runTransaction { tx ->
+            val snapshot = tx.get(docRef)
+            if (!snapshot.exists()) return@runTransaction
+
+            @Suppress("UNCHECKED_CAST")
+            fun listAt(meal: String, date: String): MutableList<Map<String, Any?>> =
+                ((snapshot.get("${meal}List") as? Map<String, List<Map<String, Any?>>>)?.get(date) ?: emptyList()).toMutableList()
+
+            val fromPath = com.google.firebase.firestore.FieldPath.of("${fromMeal}List", fromDate)
+            val toPath = com.google.firebase.firestore.FieldPath.of("${toMeal}List", toDate)
+            val samePlace = fromMeal == toMeal && fromDate == toDate
+
+            val source = listAt(fromMeal, fromDate)
+            val idx = source.indexOfFirst { matches(it, slot) }
+            val legacyPath = com.google.firebase.firestore.FieldPath.of("${fromMeal}Slots", fromDate)
+            @Suppress("UNCHECKED_CAST")
+            val legacy = snapshot.get(legacyPath) as? Map<String, Any?>
+            val fromLegacy = idx < 0 && legacy != null && matches(legacy, slot)
+            if (idx < 0 && !fromLegacy) return@runTransaction // già spostato/tolto dall'altro telefono
+
+            if (samePlace && idx >= 0) {
+                source[idx] = slotToMap(newSlot)
+                tx.update(docRef, fromPath, source)
+            } else {
+                if (idx >= 0) {
+                    source.removeAt(idx)
+                    tx.update(docRef, fromPath, source)
+                } else {
+                    tx.update(docRef, legacyPath, com.google.firebase.firestore.FieldValue.delete())
+                }
+                val target = if (samePlace) source else listAt(toMeal, toDate)
+                target.add(slotToMap(newSlot))
+                tx.update(docRef, toPath, target)
+            }
+
+            @Suppress("UNCHECKED_CAST")
+            val added = (snapshot.get("shoppingAddedKeys") as? List<String>).orEmpty()
+            val oldKey = WeeklyPlan.slotKey(fromMeal, fromDate, slot)
+            if (oldKey in added) {
+                val newKey = WeeklyPlan.slotKey(toMeal, toDate, newSlot)
+                tx.update(docRef, "shoppingAddedKeys", added.filter { it != oldKey } + newKey)
+            }
+        }.await()
+        triggerNotification(plan.familyId, plan)
+    }
+
+    override suspend fun moveRecipe(
+        plan: WeeklyPlan, fromDate: String, fromMeal: String, slot: MealSlot, toDate: String, toMeal: String, newServings: Int?
+    ) {
+        relocate(plan, fromDate, fromMeal, slot, toDate, toMeal, if (newServings != null) slot.copy(servings = newServings) else slot)
+        appLogger.logEvent("move_recipe_in_menu", mapOf(
+            "recipeName" to slot.recipeName, "from" to "$fromMeal $fromDate", "to" to "$toMeal $toDate"
+        ))
+    }
+
+    override suspend fun updateServings(plan: WeeklyPlan, date: String, mealType: String, slot: MealSlot, servings: Int) {
+        relocate(plan, date, mealType, slot, date, mealType, slot.copy(servings = servings))
+        appLogger.logEvent("change_menu_servings", mapOf("recipeName" to slot.recipeName, "servings" to servings))
+    }
 }

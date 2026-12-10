@@ -194,8 +194,7 @@ fun FoodManagerNavHost() {
                             familyId = familyId,
                             userId = userId,
                             recipesForMenu = allRecipes.recipes,
-                            onAddToShoppingList = { weekId ->
-                                shoppingViewModel.importFromMenu(familyId, weekId, userId)
+                            onGoToShoppingList = {
                                 navController.navigate(Screen.ShoppingList.route) {
                                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                     launchSingleTop = true

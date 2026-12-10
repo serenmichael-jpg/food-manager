@@ -224,17 +224,4 @@ class ShoppingListViewModel @Inject constructor(
             repository.addItemsFromRecipe(familyId, recipe, userId)
         }
     }
-
-    fun importFromMenu(familyId: String, weekId: String, userId: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                repository.addItemsFromMenu(familyId, weekId, userId)
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = "Errore importazione: ${e.message}") }
-            } finally {
-                _uiState.update { it.copy(isLoading = false) }
-            }
-        }
-    }
 }

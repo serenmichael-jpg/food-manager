@@ -6,6 +6,8 @@ import com.seren.foodmanager.data.model.WeeklyPlan
 import com.seren.foodmanager.data.model.WeekStatus
 import com.seren.foodmanager.data.repository.MenuRepository
 import com.seren.foodmanager.data.repository.SettingsRepository
+import com.seren.foodmanager.data.repository.ShoppingListRepository
+import com.seren.foodmanager.data.repository.MenuImportPreview
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -20,17 +22,39 @@ data class WeeklyMenuUiState(
     val days: List<LocalDate> = emptyList(),
     val plan: WeeklyPlan = WeeklyPlan(),
     val allRecipes: List<com.seren.foodmanager.data.model.Recipe> = emptyList(),
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    // recipeId -> date in cui la ricetta compare nei menù (ordinate)
+    val recipeHistory: Map<String, List<LocalDate>> = emptyMap(),
+    // Anteprima "Aggiungi alla spesa" aperta (null = chiusa)
+    val shoppingPreview: ShoppingPreviewState? = null,
+    // Proposte dell'IA per i pasti vuoti (null = chiuso)
+    val aiSuggest: AiSuggestState? = null
+)
+
+data class AiSuggestState(
+    val isLoading: Boolean = false,
+    val suggestions: List<com.seren.foodmanager.data.ai.MenuSuggestion> = emptyList(),
+    val error: String? = null
+)
+
+data class ShoppingPreviewState(
+    val isLoading: Boolean = false,
+    val preview: MenuImportPreview? = null,
+    val includeAlreadyAdded: Boolean = false,
+    val error: String? = null
 )
 
 @HiltViewModel
 class WeeklyMenuViewModel @Inject constructor(
     private val menuRepository: MenuRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val shoppingListRepository: ShoppingListRepository,
+    private val menuPlanner: com.seren.foodmanager.data.ai.GeminiMenuPlanner
 ) : ViewModel() {
 
-    private val _week = MutableStateFlow<Int>(1)
-    private val _year = MutableStateFlow<Int>(2024)
+    // Un giorno qualsiasi della settimana mostrata. Settimana e anno si ricavano da qui,
+    // così gli anni con 53 settimane (es. il 2026) funzionano senza saltare nulla.
+    private val _anchor = MutableStateFlow<LocalDate?>(null)
 
     private val _uiState = MutableStateFlow(WeeklyMenuUiState())
     val uiState: StateFlow<WeeklyMenuUiState> = _uiState.asStateFlow()
@@ -41,31 +65,30 @@ class WeeklyMenuViewModel @Inject constructor(
     fun init(familyId: String, recipes: List<com.seren.foodmanager.data.model.Recipe>) {
         currentFamilyId = familyId
         _uiState.update { it.copy(allRecipes = recipes) }
-        
+
         if (!initialized) {
             initialized = true
-            viewModelScope.launch {
-                // Initialize week/year with current settings
-                val fday = settingsRepository.firstDayOfWeekFlow.first()
-                val weekFields = WeekFields.of(DayOfWeek.of(fday), 4)
-                val today = LocalDate.now()
-                _week.value = today.get(weekFields.weekOfWeekBasedYear())
-                _year.value = today.get(weekFields.weekBasedYear())
-                
-                observePlan()
-            }
+            _anchor.value = LocalDate.now()
+            observePlan()
+            observeHistory()
         }
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun observePlan() {
         viewModelScope.launch {
             combine(
-                _week, _year, settingsRepository.firstDayOfWeekFlow
-            ) { w, y, fday -> Triple(w, y, fday) }.collectLatest { (week, year, fday) ->
+                _anchor.filterNotNull(), settingsRepository.firstDayOfWeekFlow
+            ) { anchor, fday ->
                 val weekFields = WeekFields.of(DayOfWeek.of(fday), 4)
-                val startDay = getStartOfWeek(year, week, weekFields)
+                Triple(
+                    anchor.get(weekFields.weekOfWeekBasedYear()),
+                    anchor.get(weekFields.weekBasedYear()),
+                    anchor.with(weekFields.dayOfWeek(), 1)
+                )
+            }.distinctUntilChanged().collectLatest { (week, year, startDay) ->
                 val days = (0..6).map { startDay.plusDays(it.toLong()) }
-                
+
                 _uiState.update { it.copy(currentWeek = week, currentYear = year, days = days, isLoading = true) }
                 menuRepository.getWeeklyPlan(currentFamilyId, year, week).collect { plan ->
                     _uiState.update { it.copy(plan = plan ?: WeeklyPlan(), isLoading = false) }
@@ -80,59 +103,184 @@ class WeeklyMenuViewModel @Inject constructor(
         }
     }
 
-    fun nextWeek() { _week.value = nextWeekVal(_week.value, _year) }
-    fun prevWeek() { _week.value = prevWeekVal(_week.value, _year) }
+    /**
+     * Legge tutte le settimane salvate per sapere, per ogni ricetta,
+     * quante volte è stata messa nel menù e quando l'ultima volta.
+     */
+    private fun observeHistory() {
+        viewModelScope.launch {
+            menuRepository.getMenuHistory(currentFamilyId)
+                .catch { /* lo storico è solo un aiuto nella scelta: se manca si va avanti */ }
+                .collect { plans ->
+                    val dates = mutableMapOf<String, MutableList<LocalDate>>()
+                    plans.forEach { plan ->
+                        plan.allEntries().forEach { (_, date, slot) ->
+                            if (slot.recipeId.isNotEmpty()) {
+                                runCatching { LocalDate.parse(date) }.getOrNull()?.let {
+                                    dates.getOrPut(slot.recipeId) { mutableListOf() }.add(it)
+                                }
+                            }
+                        }
+                    }
+                    _uiState.update { it.copy(recipeHistory = dates.mapValues { (_, d) -> d.sorted() }) }
+                }
+        }
+    }
+
+    fun nextWeek() { _anchor.value = (_anchor.value ?: LocalDate.now()).plusWeeks(1) }
+    fun prevWeek() { _anchor.value = (_anchor.value ?: LocalDate.now()).minusWeeks(1) }
 
     fun jumpToTab(tabIndex: Int) {
+        val today = LocalDate.now()
+        _anchor.value = when (tabIndex) {
+            0 -> today.minusWeeks(1) // Storico: la UI mostra il calendario
+            2 -> today.plusWeeks(1)  // Prossima
+            else -> today            // Corrente
+        }
+    }
+
+    fun jumpToDate(date: LocalDate) {
+        _anchor.value = date
+    }
+
+    fun moveRecipe(fromDate: LocalDate, fromMeal: String, slot: com.seren.foodmanager.data.model.MealSlot, toDate: LocalDate, toMeal: String, newServings: Int? = null) {
+        if (fromDate == toDate && fromMeal == toMeal) return
         viewModelScope.launch {
-            val fday = settingsRepository.firstDayOfWeekFlow.first()
-            val weekFields = WeekFields.of(DayOfWeek.of(fday), 4)
-            
+            runCatching {
+                menuRepository.moveRecipe(_uiState.value.plan, fromDate.toString(), fromMeal, slot, toDate.toString(), toMeal, newServings)
+            }
+        }
+    }
+
+    fun updateServings(date: LocalDate, mealType: String, slot: com.seren.foodmanager.data.model.MealSlot, servings: Int) {
+        if (servings <= 0 || servings == slot.servings) return
+        viewModelScope.launch {
+            runCatching {
+                menuRepository.updateServings(_uiState.value.plan, date.toString(), mealType, slot, servings)
+            }
+        }
+    }
+
+    // ---------- Riempi i pasti vuoti con l'IA ----------
+
+    /** Pasti attivi e vuoti della settimana mostrata, da oggi in poi. */
+    fun emptyMeals(): List<com.seren.foodmanager.data.ai.EmptyMeal> {
+        val state = _uiState.value
+        val plan = state.plan
+        val today = LocalDate.now()
+        val meals = buildList {
+            if (plan.breakfastEnabled) add("breakfast")
+            if (plan.snackEnabled) add("snack")
+            if (plan.lunchEnabled) add("lunch")
+            if (plan.dinnerEnabled) add("dinner")
+        }
+        return state.days.filter { !it.isBefore(today) }.flatMap { day ->
+            meals.filter { plan.getMealsFor(it, day.toString()).isEmpty() }
+                .map { com.seren.foodmanager.data.ai.EmptyMeal(day, it) }
+        }
+    }
+
+    fun requestAiSuggestions() {
+        val state = _uiState.value
+        val empty = emptyMeals()
+        if (empty.isEmpty()) {
+            _uiState.update { it.copy(aiSuggest = AiSuggestState(error = "Non ci sono pasti vuoti da riempire in questa settimana.")) }
+            return
+        }
+        _uiState.update { it.copy(aiSuggest = AiSuggestState(isLoading = true)) }
+        viewModelScope.launch {
             val today = LocalDate.now()
-            val currentWeek = today.get(weekFields.weekOfWeekBasedYear())
-            val currentYear = today.get(weekFields.weekBasedYear())
-            
-            when (tabIndex) {
-                0 -> { // Storico
-                    // Lasciamo che sia la UI a mostrare il calendario, ma facciamo 
-                    // un salto iniziale a settimana - 1 per avere qualcosa nel back.
-                    var w = currentWeek - 1
-                    var y = currentYear
-                    if (w <= 0) {
-                        w = 52
-                        y -= 1
-                    }
-                    _week.value = w
-                    _year.value = y
-                }
-                1 -> { // Corrente
-                    _week.value = currentWeek
-                    _year.value = currentYear
-                }
-                2 -> { // Prossima
-                    var w = currentWeek + 1
-                    var y = currentYear
-                    if (w > 52) {
-                        w = 1
-                        y += 1
-                    }
-                    _week.value = w
-                    _year.value = y
+            val lastUsed = state.recipeHistory.mapNotNull { (id, dates) ->
+                dates.lastOrNull { !it.isAfter(today) }?.let { id to it }
+            }.toMap()
+            val inWeek = state.plan.allEntries().map { it.third.recipeName }
+            val result = menuPlanner.suggest(empty, state.allRecipes, inWeek, lastUsed, today)
+            _uiState.update {
+                it.copy(aiSuggest = result.fold(
+                    onSuccess = { list ->
+                        if (list.isEmpty()) AiSuggestState(error = "L'IA non ha trovato ricette adatte. Riprova o aggiungi più ricette.")
+                        else AiSuggestState(suggestions = list)
+                    },
+                    onFailure = { e -> AiSuggestState(error = e.message ?: "Errore sconosciuto") }
+                ))
+            }
+        }
+    }
+
+    fun dismissAiSuggestions() {
+        _uiState.update { it.copy(aiSuggest = null) }
+    }
+
+    fun applyAiSuggestions(chosen: List<com.seren.foodmanager.data.ai.MenuSuggestion>, servings: Int) {
+        _uiState.update { it.copy(aiSuggest = null) }
+        viewModelScope.launch {
+            for (s in chosen) {
+                runCatching {
+                    menuRepository.assignRecipe(
+                        plan = _uiState.value.plan,
+                        date = s.date.toString(),
+                        mealType = s.mealType,
+                        recipeId = s.recipe.id,
+                        recipeName = s.recipe.name,
+                        servings = servings
+                    )
                 }
             }
         }
     }
 
-    fun jumpToDate(date: LocalDate) {
-        viewModelScope.launch {
-            val fday = settingsRepository.firstDayOfWeekFlow.first()
-            val weekFields = WeekFields.of(DayOfWeek.of(fday), 4)
+    // ---------- Lista della spesa dal menù ----------
 
-            val targetWeek = date.get(weekFields.weekOfWeekBasedYear())
-            val targetYear = date.get(weekFields.weekBasedYear())
-            
-            _week.value = targetWeek
-            _year.value = targetYear
+    /** Prepara l'anteprima degli ingredienti dei piatti non ancora portati nella spesa. */
+    fun openShoppingPreview(includeAlreadyAdded: Boolean = false) {
+        val plan = _uiState.value.plan
+        if (plan.id.isEmpty()) return
+        _uiState.update { it.copy(shoppingPreview = ShoppingPreviewState(isLoading = true)) }
+        viewModelScope.launch {
+            try {
+                val preview = shoppingListRepository.previewMenuImport(plan.familyId, plan.id, includeAlreadyAdded)
+                _uiState.update { it.copy(shoppingPreview = ShoppingPreviewState(preview = preview, includeAlreadyAdded = includeAlreadyAdded)) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(shoppingPreview = ShoppingPreviewState(error = "Impossibile leggere il menù: ${e.message}")) }
+            }
+        }
+    }
+
+    fun dismissShoppingPreview() {
+        _uiState.update { it.copy(shoppingPreview = null) }
+    }
+
+    /** Aggiunge alla spesa solo gli ingredienti scelti. Chiama onDone(true) se è andato a buon fine. */
+    fun confirmShoppingImport(selectedNames: Set<String>, userId: String, onDone: (Boolean) -> Unit) {
+        val plan = _uiState.value.plan
+        val state = _uiState.value.shoppingPreview ?: return
+        val preview = state.preview ?: return
+        _uiState.update { it.copy(shoppingPreview = state.copy(isLoading = true)) }
+        viewModelScope.launch {
+            try {
+                val ok = shoppingListRepository.confirmMenuImport(
+                    familyId = plan.familyId,
+                    weekId = plan.id,
+                    preview = preview,
+                    selectedNames = selectedNames,
+                    addedBy = userId,
+                    allowAlreadyAdded = state.includeAlreadyAdded
+                )
+                if (ok) {
+                    _uiState.update { it.copy(shoppingPreview = null) }
+                    onDone(true)
+                } else {
+                    _uiState.update {
+                        it.copy(shoppingPreview = ShoppingPreviewState(
+                            error = "Nel frattempo l'altro telefono ha già aggiunto questi piatti alla spesa. Riapri per vedere cosa manca."
+                        ))
+                    }
+                    onDone(false)
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(shoppingPreview = ShoppingPreviewState(error = "Errore durante l'aggiunta: ${e.message}")) }
+                onDone(false)
+            }
         }
     }
 
@@ -158,20 +306,5 @@ class WeeklyMenuViewModel @Inject constructor(
                 slot = slot
             )
         }
-    }
-
-    private fun getStartOfWeek(year: Int, week: Int, weekFields: WeekFields): LocalDate {
-        return LocalDate.now()
-            .with(weekFields.weekBasedYear(), year.toLong())
-            .with(weekFields.weekOfWeekBasedYear(), week.toLong())
-            .with(weekFields.dayOfWeek(), 1)
-    }
-
-    private fun nextWeekVal(week: Int, yearFlow: MutableStateFlow<Int>): Int {
-        return if (week >= 52) { yearFlow.value++; 1 } else week + 1
-    }
-
-    private fun prevWeekVal(week: Int, yearFlow: MutableStateFlow<Int>): Int {
-        return if (week <= 1) { yearFlow.value--; 52 } else week - 1
     }
 }

@@ -149,6 +149,23 @@ class GeminiRecipeParser @Inject constructor() {
     //  REST API calls (no SDK — direct HTTP)
     // ─────────────────────────────────────────────────
 
+    /** Prompt di testo libero (usato ad esempio per proporre il menù). Restituisce null se nessun modello risponde. */
+    suspend fun generateText(prompt: String, temperature: Double = 0.7): String? = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            putJsonArray("contents") {
+                add(buildJsonObject {
+                    putJsonArray("parts") {
+                        add(buildJsonObject { put("text", prompt) })
+                    }
+                })
+            }
+            putJsonObject("generationConfig") {
+                put("temperature", temperature)
+            }
+        }.toString()
+        tryModels { model -> postToGemini(model, body) }
+    }
+
     /**
      * Calls the Gemini REST API with a text-only prompt.
      * Tries candidate models in order until one responds successfully.
