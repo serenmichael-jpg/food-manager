@@ -33,7 +33,10 @@ class RecipesViewModel @Inject constructor(
 
     private var loadJob: kotlinx.coroutines.Job? = null
 
+    private var currentFamilyId: String? = null
+
     fun loadRecipes(familyId: String) {
+        currentFamilyId = familyId
         // Sposta nel database le foto rimaste su Firebase Storage (una volta per avvio)
         viewModelScope.launch { imageRepository.migrateStorageImages(familyId) }
         // Evita più ascoltatori Firestore in parallelo se la schermata viene ricreata
@@ -98,7 +101,8 @@ class RecipesViewModel @Inject constructor(
     }
 
     fun deleteRecipe(recipeId: String) {
-        viewModelScope.launch { recipeRepository.deleteRecipe(recipeId) }
+        val familyId = currentFamilyId ?: return
+        viewModelScope.launch { recipeRepository.deleteRecipe(familyId, recipeId) }
     }
 
     private val _isUpdating = MutableStateFlow(false)

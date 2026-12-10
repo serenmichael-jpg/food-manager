@@ -272,12 +272,9 @@ class MenuRepositoryImpl @Inject constructor(
         // Incrementa usageCount per ogni ricetta univoca presente nel piano
         recipeIds.forEach { recipeId ->
             try {
-                firestore.collectionGroup("recipes")
-                    .whereEqualTo("id", recipeId)
-                    .get().await()
-                    .documents.forEach { doc ->
-                        doc.reference.update("usageCount", com.google.firebase.firestore.FieldValue.increment(1)).await()
-                    }
+                firestore.collection("families").document(plan.familyId)
+                    .collection("recipes").document(recipeId)
+                    .update("usageCount", com.google.firebase.firestore.FieldValue.increment(1)).await()
             } catch (e: Exception) {
                 // Ignora se la ricetta non esiste più
             }

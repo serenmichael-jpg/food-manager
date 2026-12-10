@@ -25,6 +25,7 @@ jobs:
       - name: Build APK
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
         run: ./gradlew --no-daemon assembleRelease
       - name: Rinomina APK
         run: cp app/build/outputs/apk/release/app-release*.apk "FoodManager-1.${GITHUB_RUN_NUMBER}.apk"

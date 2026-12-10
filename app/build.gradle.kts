@@ -35,6 +35,10 @@ android {
         val geminiKey = localProperties.getProperty("GEMINI_API_KEY")
             ?: System.getenv("GEMINI_API_KEY") ?: ""
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
+        // Token GitHub in sola lettura per scaricare gli aggiornamenti (secret UPDATE_TOKEN)
+        val updateToken = localProperties.getProperty("UPDATE_TOKEN")
+            ?: System.getenv("UPDATE_TOKEN") ?: ""
+        buildConfigField("String", "UPDATE_TOKEN", "\"$updateToken\"")
     }
 
     // Stessa firma dell'app già installata: debug.keystore copiato nella cartella app/

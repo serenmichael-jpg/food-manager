@@ -48,17 +48,12 @@ class RecipeRepositoryImpl @Inject constructor(
         awaitClose { listener.remove() }
     }
 
-    override fun getRecipe(id: String): Flow<Recipe?> = callbackFlow {
-        // We need familyId to build the path — in practice called with full path query
-        // Using collectionGroup for single recipe fetch
-        val listener = firestore.collectionGroup("recipes")
-            .whereEqualTo("id", id)
-            .addSnapshotListener { snapshot, error ->
+    override fun getRecipe(familyId: String, id: String): Flow<Recipe?> = callbackFlow {
+        // Lettura diretta del documento nella famiglia: niente ricerche su tutto il database
+        val listener = familyCollection(familyId).document(id)
+            .addSnapshotListener { doc, error ->
                 if (error != null) { close(error); return@addSnapshotListener }
-                val recipe = snapshot?.documents?.firstOrNull()?.let { doc ->
-                    doc.toObject(Recipe::class.java)?.copy(id = doc.id)
-                }
-                trySend(recipe)
+                trySend(doc?.takeIf { it.exists() }?.toObject(Recipe::class.java)?.copy(id = doc.id))
             }
         awaitClose { listener.remove() }
     }
@@ -74,12 +69,8 @@ class RecipeRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun deleteRecipe(id: String) {
-        // Query across all families (in practice app always has familyId in scope)
-        val docs = firestore.collectionGroup("recipes")
-            .whereEqualTo("id", id)
-            .get().await()
-        appLogger.logEvent("delete_recipe", mapOf("recipeId" to id))
-        docs.documents.forEach { it.reference.delete().await() }
+    override suspend fun deleteRecipe(familyId: String, id: String) {
+        familyCollection(familyId).document(id).delete().await()
+        appLogger.logEvent("delete_recipe", mapOf("recipeId" to id, "familyId" to familyId))
     }
 }

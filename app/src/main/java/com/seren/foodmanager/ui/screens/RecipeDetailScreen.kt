@@ -49,7 +49,7 @@ class RecipeDetailViewModel @Inject constructor(
     fun loadRecipe(id: String, familyId: String) {
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(
-                repository.getRecipe(id),
+                repository.getRecipe(familyId, id),
                 menuRepository.getMenuHistory(familyId)
             ) { recipe, plans ->
                 if (recipe == null) return@combine null
@@ -100,9 +100,9 @@ class RecipeDetailViewModel @Inject constructor(
         }
     }
 
-    fun deleteRecipe(id: String) {
+    fun deleteRecipe(familyId: String, id: String) {
         viewModelScope.launch {
-            repository.deleteRecipe(id)
+            repository.deleteRecipe(familyId, id)
         }
     }
 
@@ -261,7 +261,7 @@ fun RecipeDetailScreen(
                                 DropdownMenuItem(
                                     text = { Text("Elimina") },
                                     onClick = {
-                                        recipeId?.let { viewModel.deleteRecipe(it) }
+                                        recipeId?.let { viewModel.deleteRecipe(familyId, it) }
                                         menuExpanded = false
                                         onNavigateBack()
                                     },

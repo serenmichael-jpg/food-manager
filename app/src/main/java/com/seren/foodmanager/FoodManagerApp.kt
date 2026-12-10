@@ -11,6 +11,12 @@ class FoodManagerApp : Application(), Configuration.Provider {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
+    override fun onCreate() {
+        super.onCreate()
+        com.seren.foodmanager.utils.FamilyNotifier.ensureChannel(this)
+        com.seren.foodmanager.data.workers.FamilyNotificationsWorker.schedule(this)
+    }
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)

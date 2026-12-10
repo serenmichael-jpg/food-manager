@@ -43,18 +43,11 @@ class MainActivity : ComponentActivity() {
     ) { }
 
     private val isListening = AtomicBoolean(false)
-    private var lastListenTime = System.currentTimeMillis()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = "Notifiche Famiglia"
-            val importance = NotificationManager.IMPORTANCE_DEFAULT
-            val channel = NotificationChannel("FAMILY_NOTIFS", name, importance)
-            val notificationManager: NotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.createNotificationChannel(channel)
-        }
+        com.seren.foodmanager.utils.FamilyNotifier.ensureChannel(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -83,7 +76,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startNotificationListener(userId: String) {
-        lastListenTime = System.currentTimeMillis()
         lifecycleScope.launch {
             val family = familyRepository.getFamilyGroup(userId).firstOrNull()
             val familyId = family?.id
@@ -95,43 +87,22 @@ class MainActivity : ComponentActivity() {
             firestore.collection("families")
                 .document(familyId)
                 .collection("notifications")
-                .whereGreaterThan("timestamp", lastListenTime)
+                .whereGreaterThan("timestamp", com.seren.foodmanager.utils.FamilyNotifier.lastSeen(this@MainActivity))
                 .addSnapshotListener { snapshot, e ->
                     if (e != null) return@addSnapshotListener
-                    snapshot?.documentChanges?.forEach { change ->
+                    snapshot?.documentChanges?.sortedBy { it.document.getLong("timestamp") ?: 0L }?.forEach { change ->
                         if (change.type == com.google.firebase.firestore.DocumentChange.Type.ADDED) {
-                            val notifUserId = change.document.getString("userId")
-                            // Evita di notificare noi stessi
-                            if (notifUserId != userId) {
-                                val msg = change.document.getString("message") ?: ""
-                                showNotification(msg)
+                            val ts = change.document.getLong("timestamp") ?: 0L
+                            val isNew = com.seren.foodmanager.utils.FamilyNotifier.markSeen(this@MainActivity, ts)
+                            // Evita di notificare noi stessi e le notifiche già mostrate dal controllo in background
+                            if (isNew && change.document.getString("userId") != userId) {
+                                com.seren.foodmanager.utils.FamilyNotifier.show(
+                                    this@MainActivity, change.document.getString("message") ?: ""
+                                )
                             }
                         }
                     }
-                    // Update last listen time so we don't fetch old ones if listener restarts
-                    if (snapshot != null && !snapshot.isEmpty) {
-                        lastListenTime = System.currentTimeMillis()
-                    }
                 }
         }
-    }
-
-    private fun showNotification(message: String) {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        }
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
-        val pendingIntent: PendingIntent = PendingIntent.getActivity(this, 0, intent, flags)
-
-        val builder = NotificationCompat.Builder(this, "FAMILY_NOTIFS")
-            .setSmallIcon(android.R.drawable.ic_dialog_info) 
-            .setContentTitle("Food Manager")
-            .setContentText(message)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), builder.build())
     }
 }

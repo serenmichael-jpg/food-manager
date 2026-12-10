@@ -72,6 +72,7 @@ sealed class Screen(
         Icons.Outlined.Settings
     )
     object Friends : Screen("friends", "Ricettari Amici")
+    object Stats : Screen("stats", "Statistiche")
     object FriendRecipes : Screen("friend_recipes/{friendFamilyId}/{friendName}") {
         fun createRoute(friendFamilyId: String, friendName: String) = "friend_recipes/$friendFamilyId/$friendName"
     }
@@ -124,7 +125,14 @@ fun FoodManagerNavHost() {
             val recipesViewModel: RecipesViewModel = hiltViewModel()
             val allRecipes by recipesViewModel.uiState.collectAsState()
 
-            LaunchedEffect(familyId) { recipesViewModel.loadRecipes(familyId) }
+            val updateViewModel: com.seren.foodmanager.ui.viewmodel.UpdateViewModel = hiltViewModel()
+            LaunchedEffect(Unit) { updateViewModel.check(silent = true) }
+            UpdateDialog(updateViewModel)
+
+            LaunchedEffect(familyId) {
+                appLoggerViewModel.logger.familyId = familyId
+                recipesViewModel.loadRecipes(familyId)
+            }
 
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentDestination = navBackStackEntry?.destination
@@ -323,7 +331,15 @@ fun FoodManagerNavHost() {
                     }
 
                     composable(Screen.Settings.route) {
-                        SettingsScreen(familyId = familyId)
+                        SettingsScreen(
+                            familyId = familyId,
+                            onOpenStats = { navController.navigate(Screen.Stats.route) },
+                            onCheckUpdates = { updateViewModel.check() }
+                        )
+                    }
+
+                    composable(Screen.Stats.route) {
+                        StatsScreen(familyId = familyId, onNavigateBack = { navController.popBackStack() })
                     }
                 }
             }

@@ -22,8 +22,28 @@ sealed class ImportState {
 class ImportRecipeViewModel @Inject constructor(
     private val parser: GeminiRecipeParser,
     private val recipeRepository: RecipeRepository,
-    private val settingsRepository: com.seren.foodmanager.data.repository.SettingsRepository
+    private val settingsRepository: com.seren.foodmanager.data.repository.SettingsRepository,
+    private val appLogger: com.seren.foodmanager.utils.AppLogger
 ) : ViewModel() {
+
+    /** Esegue l'import, registra esito e durata nel log e aggiorna lo stato. */
+    private suspend fun runImport(source: String, block: suspend (List<String>) -> Result<Recipe>) {
+        _importState.value = ImportState.Loading
+        val start = System.currentTimeMillis()
+        val existingIngredients = settingsRepository.ingredientsFlow.first()
+        val result = block(existingIngredients)
+        val params = mutableMapOf<String, Any>(
+            "source" to source,
+            "success" to result.isSuccess,
+            "durationMs" to (System.currentTimeMillis() - start)
+        )
+        result.exceptionOrNull()?.message?.let { params["error"] = it.take(200) }
+        appLogger.logEvent("import_recipe", params)
+        _importState.value = result.fold(
+            onSuccess = { ImportState.Preview(it) },
+            onFailure = { ImportState.Error(it.message ?: "Errore sconosciuto") }
+        )
+    }
 
     private val _importState = MutableStateFlow<ImportState>(ImportState.Idle)
     val importState: StateFlow<ImportState> = _importState.asStateFlow()
@@ -34,13 +54,7 @@ class ImportRecipeViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            _importState.value = ImportState.Loading
-            val existingIngredients = settingsRepository.ingredientsFlow.first()
-            val result = parser.parseFromUrl(url, existingIngredients)
-            _importState.value = result.fold(
-                onSuccess = { ImportState.Preview(it) },
-                onFailure = { ImportState.Error(it.message ?: "Errore sconosciuto") }
-            )
+            runImport("url") { existingIngredients -> parser.parseFromUrl(url, existingIngredients) }
         }
     }
 
@@ -50,25 +64,13 @@ class ImportRecipeViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            _importState.value = ImportState.Loading
-            val existingIngredients = settingsRepository.ingredientsFlow.first()
-            val result = parser.parseFromText(text, existingIngredients)
-            _importState.value = result.fold(
-                onSuccess = { ImportState.Preview(it) },
-                onFailure = { ImportState.Error(it.message ?: "Errore sconosciuto") }
-            )
+            runImport("text") { existingIngredients -> parser.parseFromText(text, existingIngredients) }
         }
     }
 
     fun importFromImage(bitmap: android.graphics.Bitmap) {
         viewModelScope.launch {
-            _importState.value = ImportState.Loading
-            val existingIngredients = settingsRepository.ingredientsFlow.first()
-            val result = parser.parseFromImage(bitmap, existingIngredients)
-            _importState.value = result.fold(
-                onSuccess = { ImportState.Preview(it) },
-                onFailure = { ImportState.Error(it.message ?: "Errore sconosciuto") }
-            )
+            runImport("image") { existingIngredients -> parser.parseFromImage(bitmap, existingIngredients) }
         }
     }
 

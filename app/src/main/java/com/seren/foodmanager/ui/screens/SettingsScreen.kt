@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.ContentCopy
@@ -30,6 +32,8 @@ import android.widget.Toast
 @Composable
 fun SettingsScreen(
     familyId: String,
+    onOpenStats: () -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val darkMode by viewModel.darkMode.collectAsState()
@@ -114,6 +118,26 @@ fun SettingsScreen(
                     headlineContent = { Text("Famiglia") },
                     supportingContent = { Text(familyGroup?.name ?: "Caricamento...") },
                     leadingContent = { Icon(Icons.Default.Group, contentDescription = null) }
+                )
+                HorizontalDivider()
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Versione ${com.seren.foodmanager.BuildConfig.VERSION_NAME}") },
+                    supportingContent = { Text("Tocca per cercare aggiornamenti") },
+                    leadingContent = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
+                    modifier = Modifier.clickable { onCheckUpdates() }
+                )
+                HorizontalDivider()
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text("Statistiche d'uso") },
+                    supportingContent = { Text("Cosa usate di più, dal registro delle operazioni") },
+                    leadingContent = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                    modifier = Modifier.clickable { onOpenStats() }
                 )
                 HorizontalDivider()
             }
