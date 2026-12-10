@@ -27,8 +27,33 @@ data class WeeklyPlan(
 
     // Flag: true quando usageCount è già stato aggiornato per questa settimana
     // (viene impostato quando la settimana transisce da PLANNING a CURRENT/PAST)
-    val usageCountUpdated: Boolean = false
+    val usageCountUpdated: Boolean = false,
+
+    // Piatti di questa settimana già portati nella lista della spesa (vedi slotKey).
+    // Serve per non aggiungere due volte gli stessi ingredienti, anche da due telefoni diversi.
+    val shoppingAddedKeys: List<String> = emptyList()
 ) {
+    /**
+     * Tutti i piatti della settimana con pasto e data, comprese le vecchie voci "legacy".
+     * Ogni elemento è (mealType, date, slot).
+     */
+    fun allEntries(): List<Triple<String, String, MealSlot>> {
+        val result = mutableListOf<Triple<String, String, MealSlot>>()
+        val types = listOf("breakfast", "snack", "lunch", "dinner")
+        val dates = (breakfastList.keys + snackList.keys + lunchList.keys + dinnerList.keys +
+                breakfastSlots.keys + snackSlots.keys + lunchSlots.keys + dinnerSlots.keys).toSortedSet()
+        for (date in dates) for (type in types) {
+            getMealsFor(type, date).forEach { result.add(Triple(type, date, it)) }
+        }
+        return result
+    }
+
+    companion object {
+        /** Identifica un piatto nel menù: pasto, giorno, ricetta e porzioni. */
+        fun slotKey(mealType: String, date: String, slot: MealSlot): String =
+            "$mealType|$date|${slot.recipeId}|${slot.servings ?: ""}"
+    }
+
     fun getMealsFor(mealType: String, date: String): List<MealSlot> {
         val legacy = when (mealType) {
             "breakfast" -> breakfastSlots[date]
