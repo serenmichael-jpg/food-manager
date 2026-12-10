@@ -34,7 +34,7 @@ jobs:
           name: FoodManager-1.${{ github.run_number }}
           path: FoodManager-*.apk
       - name: Pubblica release
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
