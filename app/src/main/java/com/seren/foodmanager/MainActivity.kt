@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         
         com.seren.foodmanager.utils.FamilyNotifier.ensureChannel(this)
+        if (savedInstanceState == null) com.seren.foodmanager.utils.SharedContent.handleIntent(intent)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -73,6 +74,12 @@ class MainActivity : ComponentActivity() {
                 FoodManagerNavHost()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        com.seren.foodmanager.utils.SharedContent.handleIntent(intent)
     }
 
     private fun startNotificationListener(userId: String) {

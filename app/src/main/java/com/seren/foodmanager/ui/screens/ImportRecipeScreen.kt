@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -35,6 +36,31 @@ fun ImportRecipeScreen(
     var tabIndex by remember { mutableIntStateOf(initialTab) }
     var urlInput by remember { mutableStateOf("") }
     var textInput by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    // Ricetta condivisa da un'altra app: compilo il campo giusto e parto da solo
+    LaunchedEffect(Unit) {
+        val shared = com.seren.foodmanager.utils.SharedContent.take() ?: return@LaunchedEffect
+        val sharedUrl = shared.url
+        when {
+            shared.imageUri != null -> {
+                tabIndex = 2
+                val bitmap = com.seren.foodmanager.utils.CameraImageHelper.getBitmapFromUri(context, shared.imageUri)
+                if (bitmap != null) viewModel.importFromImage(bitmap, familyId)
+                else android.widget.Toast.makeText(context, "Impossibile leggere l'immagine condivisa", android.widget.Toast.LENGTH_LONG).show()
+            }
+            sharedUrl != null -> {
+                tabIndex = 0
+                urlInput = sharedUrl
+                viewModel.importFromUrl(sharedUrl, familyId)
+            }
+            !shared.text.isNullOrBlank() -> {
+                tabIndex = 1
+                textInput = shared.text
+                viewModel.importFromText(shared.text, familyId)
+            }
+        }
+    }
 
     LaunchedEffect(importState) {
         if (importState is ImportState.Saved) {
@@ -60,6 +86,7 @@ fun ImportRecipeScreen(
                     // Show editable preview of parsed recipe
                     EditableRecipePreview(
                         recipe = state.recipe,
+                        duplicateName = state.duplicateName,
                         onUpdate = viewModel::updatePreview,
                         onSave = { finalizedRecipe -> viewModel.confirmImport(finalizedRecipe, familyId, userId) },
                         onCancel = { viewModel.reset() }
@@ -97,15 +124,15 @@ fun ImportRecipeScreen(
                         0 -> UrlImportTab(
                             url = urlInput,
                             onUrlChange = { urlInput = it },
-                            onImport = { viewModel.importFromUrl(urlInput) }
+                            onImport = { viewModel.importFromUrl(urlInput, familyId) }
                         )
                         1 -> TextImportTab(
                             text = textInput,
                             onTextChange = { textInput = it },
-                            onImport = { viewModel.importFromText(textInput) }
+                            onImport = { viewModel.importFromText(textInput, familyId) }
                         )
                         2 -> PhotoImportTab(
-                            onImport = { bitmap -> viewModel.importFromImage(bitmap) }
+                            onImport = { bitmap -> viewModel.importFromImage(bitmap, familyId) }
                         )
                     }
                 }
@@ -246,6 +273,7 @@ fun PhotoImportTab(onImport: (android.graphics.Bitmap) -> Unit) {
 @Composable
 fun EditableRecipePreview(
     recipe: Recipe,
+    duplicateName: String? = null,
     onUpdate: (Recipe) -> Unit,
     onSave: (Recipe) -> Unit,
     onCancel: () -> Unit
@@ -256,6 +284,7 @@ fun EditableRecipePreview(
     var prepTime by remember(recipe.id) { mutableStateOf(recipe.prepTimeMinutes.toString()) }
     var instructions by remember(recipe.id) { mutableStateOf(recipe.instructions) }
     var ingredients by remember(recipe.id) { mutableStateOf(recipe.ingredients) }
+    var imageUrl by remember(recipe.id) { mutableStateOf(recipe.imageUrl) }
     
     var calories by remember(recipe.id) { mutableStateOf(recipe.calories.toString()) }
     var carbs by remember(recipe.id) { mutableStateOf(recipe.carbohydrates.toString()) }
@@ -265,7 +294,6 @@ fun EditableRecipePreview(
     val settingsViewModel: com.seren.foodmanager.ui.viewmodel.SettingsViewModel = hiltViewModel()
     val categories by settingsViewModel.categories.collectAsState()
     val existingIngredients by settingsViewModel.ingredients.collectAsState()
-    var catExpanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -287,22 +315,40 @@ fun EditableRecipePreview(
             }
         }
 
-        OutlinedTextField(value = name, onValueChange = { name = it },
-            label = { Text("Nome ricetta") }, modifier = Modifier.fillMaxWidth())
-
-        ExposedDropdownMenuBox(expanded = catExpanded, onExpandedChange = { catExpanded = it }) {
-            OutlinedTextField(
-                value = category, onValueChange = {}, readOnly = true,
-                label = { Text("Categoria") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(catExpanded) },
-                modifier = Modifier.fillMaxWidth().menuAnchor()
-            )
-            ExposedDropdownMenu(expanded = catExpanded, onDismissRequest = { catExpanded = false }) {
-                categories.forEach { cat ->
-                    DropdownMenuItem(text = { Text(cat) }, onClick = { category = cat; catExpanded = false })
+        if (duplicateName != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Hai già una ricetta chiamata \"$duplicateName\". Puoi salvarla comunque, magari con un altro nome, oppure annullare.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
         }
+
+        if (imageUrl.isNotBlank()) {
+            Box {
+                coil.compose.AsyncImage(
+                    model = remember(imageUrl) { com.seren.foodmanager.utils.RecipeImage.model(imageUrl) },
+                    contentDescription = "Foto ricetta",
+                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+                FilledTonalIconButton(
+                    onClick = { imageUrl = "" },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                ) { Icon(Icons.Default.Delete, "Rimuovi foto") }
+            }
+        }
+
+        OutlinedTextField(value = name, onValueChange = { name = it },
+            label = { Text("Nome ricetta") }, modifier = Modifier.fillMaxWidth())
+
+        CategoryField(category = category, categories = categories, onChange = { category = it })
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(value = servings, onValueChange = { servings = it },
@@ -317,7 +363,9 @@ fun EditableRecipePreview(
                 ingredient = ingredient,
                 existingIngredients = existingIngredients,
                 onUpdate = { updated -> ingredients = ingredients.toMutableList().also { it[idx] = updated } },
-                onDelete = { ingredients = ingredients.toMutableList().also { it.removeAt(idx) } }
+                onDelete = { ingredients = ingredients.toMutableList().also { it.removeAt(idx) } },
+                onMoveUp = if (idx > 0) { { ingredients = ingredients.moveItem(idx, idx - 1) } } else null,
+                onMoveDown = if (idx < ingredients.lastIndex) { { ingredients = ingredients.moveItem(idx, idx + 1) } } else null
             )
         }
         OutlinedButton(
@@ -366,11 +414,12 @@ fun EditableRecipePreview(
             Button(
                 onClick = {
                     val finalRecipe = recipe.copy(
-                        name = name, category = category,
+                        name = name.trim(), category = category.trim(),
+                        imageUrl = imageUrl,
+                        ingredients = ingredients.filter { it.name.isNotBlank() },
                         servings = servings.toIntOrNull() ?: recipe.servings,
                         prepTimeMinutes = prepTime.toIntOrNull() ?: recipe.prepTimeMinutes,
-                        instructions = instructions, 
-                        ingredients = ingredients,
+                        instructions = instructions,
                         calories = calories.toIntOrNull() ?: 0,
                         carbohydrates = carbs.replace(",", ".").toFloatOrNull() ?: 0f,
                         fats = fats.replace(",", ".").toFloatOrNull() ?: 0f,

@@ -21,7 +21,8 @@ data class Recipe(
     val carbohydrates: Float = 0f,      // Carboidrati per porzione (g)
     val fats: Float = 0f,               // Grassi per porzione (g)
     val proteins: Float = 0f,           // Proteine per porzione (g)
-    val nutritionalIndex: Int = 0       // Indice nutrizionale da 1 a 10
+    val nutritionalIndex: Int = 0,      // Indice nutrizionale da 1 a 10
+    val notes: String = ""              // Note personali (varianti, consigli per la prossima volta)
 )
 
 data class RecipeIngredient(

@@ -52,6 +52,19 @@ fun RecipeListScreen(
     var inviteCode by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val isFabExpanded = false
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Dopo un'eliminazione: messaggio con "Annulla"
+    LaunchedEffect(uiState.lastDeleted) {
+        val deleted = uiState.lastDeleted ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = "\"${deleted.name}\" eliminata",
+            actionLabel = "Annulla",
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.clearLastDeleted()
+    }
 
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         if (showAddOptions && !isFriend) {
@@ -138,30 +151,61 @@ fun RecipeListScreen(
             }
         }
         Column {
-            // Search bar
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = viewModel::setSearch,
-                placeholder = { Text("Cerca ricette...", style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent
-                ),
-                shape = androidx.compose.foundation.shape.CircleShape
-            )
+            // Search bar + ordinamento
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+            ) {
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = viewModel::setSearch,
+                    placeholder = { Text("Cerca ricette o ingredienti...", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary) },
+                    trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                        { IconButton(onClick = { viewModel.setSearch("") }) { Icon(Icons.Default.Close, "Cancella") } }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                        focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent
+                    ),
+                    shape = androidx.compose.foundation.shape.CircleShape
+                )
+                Box {
+                    IconButton(onClick = { sortMenuOpen = true }) {
+                        Icon(Icons.Default.Sort, "Ordina", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                        Text("Ordina per", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                        com.seren.foodmanager.ui.viewmodel.RecipeSort.values().forEach { sort ->
+                            DropdownMenuItem(
+                                text = { Text(sort.label, fontWeight = if (sort == uiState.sort) FontWeight.Bold else null) },
+                                trailingIcon = if (sort == uiState.sort) { { Icon(Icons.Default.Check, null) } } else null,
+                                onClick = { viewModel.setSort(sort); sortMenuOpen = false }
+                            )
+                        }
+                    }
+                }
+            }
 
             // Category filter chips
-            if (uiState.categories.isNotEmpty()) {
+            if (uiState.recipes.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(bottom = 8.dp)
                 ) {
+                    item {
+                        FilterChip(
+                            selected = uiState.quickOnly,
+                            onClick = { viewModel.toggleQuickOnly() },
+                            label = { Text("⏱ Veloci (≤30')") },
+                            shape = androidx.compose.foundation.shape.CircleShape
+                        )
+                    }
                     item {
                         FilterChip(
                             selected = uiState.selectedCategory.isEmpty(),
@@ -170,7 +214,7 @@ fun RecipeListScreen(
                             shape = androidx.compose.foundation.shape.CircleShape
                         )
                     }
-                    items(uiState.categories) { cat ->
+                    items(uiState.categories.filter { it.isNotBlank() }) { cat ->
                         FilterChip(
                             selected = uiState.selectedCategory == cat,
                             onClick = { viewModel.setCategory(if (uiState.selectedCategory == cat) "" else cat) },
@@ -195,9 +239,16 @@ fun RecipeListScreen(
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                         )
                         Spacer(Modifier.height(16.dp))
-                        Text("Nessuna ricetta trovata", 
+                        Text(if (uiState.recipes.isEmpty()) "Nessuna ricetta ancora" else "Nessuna ricetta trovata",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary)
+                        if (uiState.recipes.isNotEmpty() && (uiState.searchQuery.isNotBlank() || uiState.quickOnly || uiState.selectedCategory.isNotBlank())) {
+                            TextButton(onClick = {
+                                viewModel.setSearch("")
+                                viewModel.setCategory("")
+                                if (uiState.quickOnly) viewModel.toggleQuickOnly()
+                            }) { Text("Togli i filtri") }
+                        }
                     }
                 }
             } else {
@@ -302,6 +353,11 @@ fun RecipeListScreen(
                 }
             }
         } // end if (!isFriend)
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 48.dp, vertical = 8.dp)
+        )
     }
 }
 
@@ -368,7 +424,7 @@ fun RecipeCard(
                                    (showPrepTime && recipe.prepTimeMinutes > 0) ||
                                    (showServings && recipe.servings > 0) ||
                                    (showRating && recipe.rating > 0) ||
-                                   (showUsageCount && recipe.usageCount >= 0) ||
+                                   (showUsageCount && recipe.usageCount > 0) ||
                                    (showNutritionalIndex && recipe.nutritionalIndex > 0)
                 if (isAnyShowing) {
                     Spacer(Modifier.height(6.dp))
@@ -394,7 +450,7 @@ fun RecipeCard(
                         if (showRating && recipe.rating > 0) {
                             SuggestionChip(onClick = {}, label = { Text("⭐ ${recipe.rating}/10", style = MaterialTheme.typography.labelSmall) }, shape = androidx.compose.foundation.shape.CircleShape)
                         }
-                        if (showUsageCount && recipe.usageCount >= 0) {
+                        if (showUsageCount && recipe.usageCount > 0) {
                             SuggestionChip(onClick = {}, label = { Text("🍽 ${recipe.usageCount}×", style = MaterialTheme.typography.labelSmall) }, shape = androidx.compose.foundation.shape.CircleShape)
                         }
                         if (showNutritionalIndex && recipe.nutritionalIndex > 0) {
