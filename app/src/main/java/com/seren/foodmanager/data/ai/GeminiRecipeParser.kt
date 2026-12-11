@@ -68,12 +68,15 @@ class GeminiRecipeParser @Inject constructor() {
             }
 
             val doc = response.parse()
+            // Foto della ricetta dal sito (anteprima social), scaricata e salvata nella ricetta
+            val photoUrl = doc.select("meta[property=og:image], meta[name=og:image], meta[name=twitter:image], meta[property=twitter:image]")
+                .firstOrNull()?.absUrl("content")?.takeIf { it.startsWith("http") }
 
             // STRATEGY 1: JSON-LD schema.org/Recipe (used by cucchiaio.it, giallozafferano.it, etc.)
             val jsonLdText = extractJsonLdRecipe(doc)
             if (jsonLdText != null) {
                 android.util.Log.d("GeminiParser", "JSON-LD Recipe found (${jsonLdText.length} chars)")
-                return@withContext parseFromText(jsonLdText, existingIngredients)
+                return@withContext attachPhoto(parseFromText(jsonLdText, existingIngredients), photoUrl)
             }
 
             // STRATEGY 2: OpenGraph meta description as extra context
@@ -102,7 +105,7 @@ class GeminiRecipeParser @Inject constructor() {
             }
 
             val combinedText = if (metaDescription.isNotBlank()) "$metaDescription\n\n$text" else text
-            parseFromText(combinedText.take(12000), existingIngredients)
+            attachPhoto(parseFromText(combinedText.take(12000), existingIngredients), photoUrl)
         } catch (e: Exception) {
             android.util.Log.e("GeminiParser", "URL extraction failed for: $sanitizedUrl", e)
             val msg = when (e) {
@@ -280,6 +283,25 @@ class GeminiRecipeParser @Inject constructor() {
             (bitmap.height * scale).toInt(),
             true
         )
+    }
+
+    /** Scarica la foto del sito e la mette nella ricetta (se qualcosa va storto si importa senza foto). */
+    private fun attachPhoto(result: Result<Recipe>, photoUrl: String?): Result<Recipe> {
+        if (photoUrl == null) return result
+        return result.map { recipe ->
+            if (recipe.imageUrl.isNotBlank()) return@map recipe
+            val encoded = runCatching {
+                val bytes = Jsoup.connect(photoUrl)
+                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+                    .ignoreContentType(true)
+                    .maxBodySize(8 * 1024 * 1024)
+                    .timeout(15_000)
+                    .execute()
+                    .bodyAsBytes()
+                com.seren.foodmanager.utils.RecipeImage.encode(bytes)
+            }.onFailure { android.util.Log.w("GeminiParser", "Foto non scaricata: ${it.message}") }.getOrNull()
+            if (encoded != null) recipe.copy(imageUrl = encoded) else recipe
+        }
     }
 
     // ─────────────────────────────────────────────────

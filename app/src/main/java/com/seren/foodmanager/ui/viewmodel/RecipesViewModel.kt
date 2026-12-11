@@ -9,11 +9,23 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Ordinamento della lista ricette. */
+enum class RecipeSort(val label: String) {
+    NAME("A-Z"),
+    RECENT("Più recenti"),
+    MOST_USED("Più usate"),
+    RATING("Voto"),
+    FASTEST("Più veloci")
+}
+
 data class RecipesUiState(
     val recipes: List<Recipe> = emptyList(),
     val filteredRecipes: List<Recipe> = emptyList(),
     val searchQuery: String = "",
     val selectedCategory: String = "",
+    val sort: RecipeSort = RecipeSort.NAME,
+    val quickOnly: Boolean = false,         // solo ricette pronte in 30 minuti o meno
+    val lastDeleted: Recipe? = null,        // per il pulsante "Annulla" dopo l'eliminazione
     val categories: List<String> = emptyList(),
     val isLoading: Boolean = false,
     val totalToUpdate: Int = 0,
@@ -77,7 +89,7 @@ class RecipesViewModel @Inject constructor(
                 _uiState.update { state ->
                     state.copy(
                         recipes = recipesWithCounts,
-                        filteredRecipes = applyFilters(recipesWithCounts, state.searchQuery, state.selectedCategory),
+                        filteredRecipes = applyFilters(recipesWithCounts, state),
                         categories = categories,
                         isLoading = false
                     )
@@ -86,23 +98,37 @@ class RecipesViewModel @Inject constructor(
         }
     }
 
-    fun setSearch(query: String) {
-        _uiState.update { it.copy(
-            searchQuery = query,
-            filteredRecipes = applyFilters(it.recipes, query, it.selectedCategory)
-        ) }
+    private fun updateFilters(change: (RecipesUiState) -> RecipesUiState) {
+        _uiState.update { old ->
+            val s = change(old)
+            s.copy(filteredRecipes = applyFilters(s.recipes, s))
+        }
     }
 
-    fun setCategory(category: String) {
-        _uiState.update { it.copy(
-            selectedCategory = category,
-            filteredRecipes = applyFilters(it.recipes, it.searchQuery, category)
-        ) }
-    }
+    fun setSearch(query: String) = updateFilters { it.copy(searchQuery = query) }
+
+    fun setCategory(category: String) = updateFilters { it.copy(selectedCategory = category) }
+
+    fun setSort(sort: RecipeSort) = updateFilters { it.copy(sort = sort) }
+
+    fun toggleQuickOnly() = updateFilters { it.copy(quickOnly = !it.quickOnly) }
 
     fun deleteRecipe(recipeId: String) {
         val familyId = currentFamilyId ?: return
+        val recipe = _uiState.value.recipes.firstOrNull { it.id == recipeId }
+        _uiState.update { it.copy(lastDeleted = recipe) }
         viewModelScope.launch { recipeRepository.deleteRecipe(familyId, recipeId) }
+    }
+
+    /** Ripristina l'ultima ricetta eliminata (pulsante "Annulla"). */
+    fun undoDelete() {
+        val recipe = _uiState.value.lastDeleted ?: return
+        _uiState.update { it.copy(lastDeleted = null) }
+        viewModelScope.launch { recipeRepository.saveRecipe(recipe) }
+    }
+
+    fun clearLastDeleted() {
+        _uiState.update { it.copy(lastDeleted = null) }
     }
 
     private val _isUpdating = MutableStateFlow(false)
@@ -148,13 +174,26 @@ class RecipesViewModel @Inject constructor(
         }
     }
 
-    private fun applyFilters(recipes: List<Recipe>, query: String, category: String): List<Recipe> {
-        return recipes.filter { recipe ->
-            (query.isBlank() || 
-                recipe.name.contains(query, ignoreCase = true) || 
+    private fun applyFilters(recipes: List<Recipe>, state: RecipesUiState): List<Recipe> {
+        val query = state.searchQuery.trim()
+        val category = state.selectedCategory
+        val filtered = recipes.filter { recipe ->
+            (query.isBlank() ||
+                recipe.name.contains(query, ignoreCase = true) ||
                 recipe.ingredients.any { it.name.contains(query, ignoreCase = true) }
             ) &&
-            (category.isBlank() || recipe.category == category)
+            (category.isBlank() || recipe.category == category) &&
+            (!state.quickOnly || (recipe.prepTimeMinutes in 1..30))
         }
+        val byName = compareBy<Recipe, String>(String.CASE_INSENSITIVE_ORDER) { it.name.trim() }
+        val comparator = when (state.sort) {
+            RecipeSort.NAME -> byName
+            RecipeSort.RECENT -> compareByDescending<Recipe> { it.createdAt }.then(byName)
+            RecipeSort.MOST_USED -> compareByDescending<Recipe> { it.usageCount }.then(byName)
+            RecipeSort.RATING -> compareByDescending<Recipe> { it.rating }.then(byName)
+            // Le ricette senza tempo indicato vanno in fondo
+            RecipeSort.FASTEST -> compareBy<Recipe> { if (it.prepTimeMinutes > 0) it.prepTimeMinutes else Int.MAX_VALUE }.then(byName)
+        }
+        return filtered.sortedWith(comparator)
     }
 }

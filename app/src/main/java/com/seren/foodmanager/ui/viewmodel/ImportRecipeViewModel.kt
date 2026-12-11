@@ -13,7 +13,8 @@ import javax.inject.Inject
 sealed class ImportState {
     object Idle : ImportState()
     object Loading : ImportState()
-    data class Preview(val recipe: Recipe) : ImportState()
+    /** duplicateName: nome della ricetta già presente con lo stesso nome (se c'è). */
+    data class Preview(val recipe: Recipe, val duplicateName: String? = null) : ImportState()
     data class Error(val message: String) : ImportState()
     object Saved : ImportState()
 }
@@ -27,7 +28,7 @@ class ImportRecipeViewModel @Inject constructor(
 ) : ViewModel() {
 
     /** Esegue l'import, registra esito e durata nel log e aggiorna lo stato. */
-    private suspend fun runImport(source: String, block: suspend (List<String>) -> Result<Recipe>) {
+    private suspend fun runImport(source: String, familyId: String, block: suspend (List<String>) -> Result<Recipe>) {
         _importState.value = ImportState.Loading
         val start = System.currentTimeMillis()
         val existingIngredients = settingsRepository.ingredientsFlow.first()
@@ -40,43 +41,57 @@ class ImportRecipeViewModel @Inject constructor(
         result.exceptionOrNull()?.message?.let { params["error"] = it.take(200) }
         appLogger.logEvent("import_recipe", params)
         _importState.value = result.fold(
-            onSuccess = { ImportState.Preview(it) },
+            onSuccess = { ImportState.Preview(it, findDuplicate(familyId, it.name)) },
             onFailure = { ImportState.Error(it.message ?: "Errore sconosciuto") }
         )
     }
 
+    /** Cerca nel ricettario una ricetta con lo stesso nome (maiuscole e spazi non contano). */
+    private suspend fun findDuplicate(familyId: String, name: String): String? {
+        if (familyId.isBlank() || name.isBlank()) return null
+        val key = normalizeName(name)
+        return runCatching {
+            recipeRepository.getRecipes(familyId).first()
+                .firstOrNull { normalizeName(it.name) == key }?.name
+        }.getOrNull()
+    }
+
+    private fun normalizeName(name: String) =
+        name.trim().lowercase().replace(Regex("\\s+"), " ")
+
     private val _importState = MutableStateFlow<ImportState>(ImportState.Idle)
     val importState: StateFlow<ImportState> = _importState.asStateFlow()
 
-    fun importFromUrl(url: String) {
+    fun importFromUrl(url: String, familyId: String) {
         if (url.isBlank()) {
             _importState.value = ImportState.Error("Inserisci un URL valido")
             return
         }
         viewModelScope.launch {
-            runImport("url") { existingIngredients -> parser.parseFromUrl(url, existingIngredients) }
+            runImport("url", familyId) { existingIngredients -> parser.parseFromUrl(url, existingIngredients) }
         }
     }
 
-    fun importFromText(text: String) {
+    fun importFromText(text: String, familyId: String) {
         if (text.isBlank()) {
             _importState.value = ImportState.Error("Incolla il testo della ricetta")
             return
         }
         viewModelScope.launch {
-            runImport("text") { existingIngredients -> parser.parseFromText(text, existingIngredients) }
+            runImport("text", familyId) { existingIngredients -> parser.parseFromText(text, existingIngredients) }
         }
     }
 
-    fun importFromImage(bitmap: android.graphics.Bitmap) {
+    fun importFromImage(bitmap: android.graphics.Bitmap, familyId: String) {
         viewModelScope.launch {
-            runImport("image") { existingIngredients -> parser.parseFromImage(bitmap, existingIngredients) }
+            runImport("image", familyId) { existingIngredients -> parser.parseFromImage(bitmap, existingIngredients) }
         }
     }
 
     /** Called when user edits the preview before saving */
     fun updatePreview(recipe: Recipe) {
-        _importState.value = ImportState.Preview(recipe)
+        val duplicate = (_importState.value as? ImportState.Preview)?.duplicateName
+        _importState.value = ImportState.Preview(recipe, duplicate)
     }
 
     fun confirmImport(recipe: Recipe, familyId: String, userId: String) {
@@ -101,8 +116,14 @@ class ImportRecipeViewModel @Inject constructor(
                     familyId = familyId, 
                     createdBy = userId,
                     authorName = authorN,
-                    authorNickname = authorNick
+                    authorNickname = authorNick,
+                    createdAt = if (recipe.createdAt == 0L) System.currentTimeMillis() else recipe.createdAt
                 )
+                // Categoria nuova scritta a mano: la aggiungo all'elenco delle categorie
+                val cat = recipe.category.trim()
+                if (cat.isNotBlank() && settingsRepository.categoriesFlow.first().none { it.equals(cat, ignoreCase = true) }) {
+                    settingsRepository.addCategory(cat)
+                }
                 recipeRepository.saveRecipe(toSave)
                 _importState.value = ImportState.Saved
             } catch (e: Exception) {

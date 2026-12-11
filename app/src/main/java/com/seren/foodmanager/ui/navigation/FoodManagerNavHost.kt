@@ -341,6 +341,18 @@ fun FoodManagerNavHost() {
                         StatsScreen(familyId = familyId, onNavigateBack = { navController.popBackStack() })
                     }
                 }
+
+                // Ricetta condivisa da un'altra app: apro l'import, che la legge e parte da solo
+                val sharedRecipe by com.seren.foodmanager.utils.SharedContent.pending.collectAsState()
+                LaunchedEffect(sharedRecipe) {
+                    val shared = sharedRecipe ?: return@LaunchedEffect
+                    val tab = when {
+                        shared.imageUri != null -> 2
+                        shared.url != null -> 0
+                        else -> 1
+                    }
+                    navController.navigate(Screen.ImportRecipe.createRoute(tab))
+                }
             }
         }
         is AuthState.Error -> {
