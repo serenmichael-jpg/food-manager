@@ -8,6 +8,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -23,6 +26,8 @@ import com.seren.foodmanager.data.model.Recipe
 import com.seren.foodmanager.ui.viewmodel.RecipesViewModel
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.graphics.luminance
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,32 +156,47 @@ fun RecipeListScreen(
             }
         }
         Column {
+            // Intestazione grande (look "Fresco e pulito")
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+                Text(
+                    if (isFriend) "Ricettario" else "Ricette",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (uiState.recipes.isNotEmpty()) {
+                    Text(
+                        if (uiState.recipes.size == 1) "1 ricetta nel ricettario" else "${uiState.recipes.size} ricette nel ricettario",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             // Search bar + ordinamento
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 10.dp)
             ) {
-                OutlinedTextField(
+                TextField(
                     value = uiState.searchQuery,
                     onValueChange = viewModel::setSearch,
-                    placeholder = { Text("Cerca ricette o ingredienti...", style = MaterialTheme.typography.bodyMedium) },
-                    leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary) },
+                    placeholder = { Text("Cerca una ricetta o un ingrediente", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
                         { IconButton(onClick = { viewModel.setSearch("") }) { Icon(Icons.Default.Close, "Cancella") } }
                     } else null,
                     singleLine = true,
                     modifier = Modifier.weight(1f),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                        focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent
+                    colors = TextFieldDefaults.colors(
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
                     ),
-                    shape = androidx.compose.foundation.shape.CircleShape
+                    shape = RoundedCornerShape(22.dp)
                 )
                 Box {
                     IconButton(onClick = { sortMenuOpen = true }) {
-                        Icon(Icons.Default.Sort, "Ordina", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Sort, "Ordina", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
                         Text("Ordina per", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -194,16 +214,19 @@ fun RecipeListScreen(
             // Category filter chips
             if (uiState.recipes.isNotEmpty()) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = 4.dp)
                 ) {
                     item {
                         FilterChip(
                             selected = uiState.quickOnly,
                             onClick = { viewModel.toggleQuickOnly() },
-                            label = { Text("⏱ Veloci (≤30')") },
-                            shape = androidx.compose.foundation.shape.CircleShape
+                            label = { Text("Veloci (≤30')") },
+                            leadingIcon = { Icon(Icons.Default.Schedule, null, modifier = Modifier.size(16.dp)) },
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            colors = freshChipColors(),
+                            border = null
                         )
                     }
                     item {
@@ -211,7 +234,9 @@ fun RecipeListScreen(
                             selected = uiState.selectedCategory.isEmpty(),
                             onClick = { viewModel.setCategory("") },
                             label = { Text("Tutte") },
-                            shape = androidx.compose.foundation.shape.CircleShape
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            colors = freshChipColors(),
+                            border = null
                         )
                     }
                     items(uiState.categories.filter { it.isNotBlank() }) { cat ->
@@ -219,7 +244,9 @@ fun RecipeListScreen(
                             selected = uiState.selectedCategory == cat,
                             onClick = { viewModel.setCategory(if (uiState.selectedCategory == cat) "" else cat) },
                             label = { Text(cat) },
-                            shape = androidx.compose.foundation.shape.CircleShape
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            colors = freshChipColors(),
+                            border = null
                         )
                     }
                 }
@@ -252,9 +279,28 @@ fun RecipeListScreen(
                     }
                 }
             } else {
-                LazyColumn(
+                if (showImage) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 150.dp),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 96.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        gridItems(uiState.filteredRecipes, key = { it.id }) { recipe ->
+                            RecipeGridCard(
+                                recipe = recipe,
+                                onClick = { onRecipeClick(recipe.id) },
+                                onDelete = { viewModel.deleteRecipe(recipe.id) },
+                                showPrepTime = showPrepTime,
+                                showServings = showServings,
+                                showRating = showRating,
+                                isFriend = isFriend
+                            )
+                        }
+                    }
+                } else LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(uiState.filteredRecipes, key = { it.id }) { recipe ->
@@ -315,42 +361,14 @@ fun RecipeListScreen(
                 }
             }
 
-            AnimatedContent(
-                targetState = isFabExpanded,
-                label = "fabRecipe",
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = 8.dp)
-            ) { expanded ->
-                if (expanded) {
-                    FloatingActionButton(
-                        onClick = { showAddOptions = true },
-                        modifier = Modifier.padding(end = 16.dp),
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp)
-                    ) {
-                        Icon(Icons.Default.Add, "Nuova ricetta")
-                    }
-                } else {
-                    Surface(
-                        modifier = Modifier
-                            .width(32.dp)
-                            .height(80.dp)
-                            .clickable { showAddOptions = true },
-                        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        tonalElevation = 0.dp
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = "Nuova ricetta",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
+            FloatingActionButton(
+                onClick = { showAddOptions = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(Icons.Default.Add, "Nuova ricetta")
             }
         } // end if (!isFriend)
 
@@ -381,9 +399,9 @@ fun RecipeCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium, // 24dp
+        shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp), // Flat design
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -401,22 +419,13 @@ fun RecipeCard(
                 Spacer(Modifier.width(14.dp))
             } else if (showImage) {
                 // Placeholder colorato se non c'è immagine
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("🍽️", style = MaterialTheme.typography.titleLarge)
-                }
+                RecipePlaceholder(recipe.name, Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)))
                 Spacer(Modifier.width(14.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     recipe.name,
                     style = MaterialTheme.typography.titleMedium,
-                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -472,6 +481,109 @@ fun RecipeCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/** Chip "Fresco": selezionato = verde pieno, altrimenti grigio-verde chiaro senza bordo. */
+@Composable
+fun freshChipColors() = FilterChipDefaults.filterChipColors(
+    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+    labelColor = MaterialTheme.colorScheme.onSurface,
+    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectedContainerColor = MaterialTheme.colorScheme.primary,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+)
+
+/** Riquadro pastello al posto della foto, colore stabile in base al nome. */
+@Composable
+fun RecipePlaceholder(name: String, modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = if (dark) listOf(
+        com.seren.foodmanager.ui.theme.TileGreenDark, com.seren.foodmanager.ui.theme.TileAmberDark,
+        com.seren.foodmanager.ui.theme.TileLilacDark, com.seren.foodmanager.ui.theme.TileBlueDark
+    ) else listOf(
+        com.seren.foodmanager.ui.theme.TileGreen, com.seren.foodmanager.ui.theme.TileAmber,
+        com.seren.foodmanager.ui.theme.TileLilac, com.seren.foodmanager.ui.theme.TileBlue
+    )
+    val (bg, fg) = palette[(name.hashCode() and 0x7fffffff) % palette.size]
+    Box(modifier.background(bg), contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.Restaurant, null, tint = fg.copy(alpha = 0.45f), modifier = Modifier.size(32.dp))
+    }
+}
+
+/** Scheda ricetta in griglia: foto grande sopra, nome e tempi sotto. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun RecipeGridCard(
+    recipe: Recipe,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    showPrepTime: Boolean = true,
+    showServings: Boolean = true,
+    showRating: Boolean = true,
+    isFriend: Boolean = false
+) {
+    var showMenu by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .combinedClickable(onClick = onClick, onLongClick = { if (!isFriend) showMenu = true })
+    ) {
+        Box {
+            val imgModifier = Modifier.fillMaxWidth().aspectRatio(1.1f).clip(RoundedCornerShape(16.dp))
+            if (recipe.imageUrl.isNotBlank()) {
+                coil.compose.AsyncImage(
+                    model = remember(recipe.imageUrl) { com.seren.foodmanager.utils.RecipeImage.model(recipe.imageUrl) },
+                    contentDescription = null,
+                    modifier = imgModifier.background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+            } else {
+                RecipePlaceholder(recipe.name, imgModifier)
+            }
+            if (showRating && recipe.rating > 0) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+                ) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Star, null, tint = com.seren.foodmanager.ui.theme.FreshOrange, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("${recipe.rating}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Elimina", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = { showMenu = false; onDelete() }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            recipe.name,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+        val meta = buildList {
+            if (showPrepTime && recipe.prepTimeMinutes > 0) add("${recipe.prepTimeMinutes} min")
+            if (showServings && recipe.servings > 0) add("${recipe.servings} pers.")
+        }
+        if (meta.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                Icon(Icons.Default.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -8,6 +8,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -35,6 +36,13 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant       = LightSurfaceVariant,
     onSurfaceVariant     = LightOnSurfaceVariant,
     outline              = LightOutline,
+    outlineVariant       = LightOutlineVariant,
+    surfaceTint          = LightPrimary,
+    surfaceContainerLowest  = Color.White,
+    surfaceContainerLow     = Color(0xFFF7F9F6),
+    surfaceContainer        = LightSurfaceVariant,
+    surfaceContainerHigh    = LightSurfaceVariant,
+    surfaceContainerHighest = LightSurfaceVariant,
     error                = LightError,
     onError              = LightOnError,
     errorContainer       = LightErrorContainer,
@@ -61,6 +69,13 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant       = DarkSurfaceVariant,
     onSurfaceVariant     = DarkOnSurfaceVariant,
     outline              = DarkOutline,
+    outlineVariant       = DarkOutlineVariant,
+    surfaceTint          = DarkPrimary,
+    surfaceContainerLowest  = Color(0xFF0C0F0D),
+    surfaceContainerLow     = Color(0xFF171B18),
+    surfaceContainer        = DarkSurfaceVariant,
+    surfaceContainerHigh    = DarkSurfaceVariant,
+    surfaceContainerHighest = DarkSurfaceVariant,
     error                = DarkError,
     onError              = DarkOnError,
     errorContainer       = DarkErrorContainer,
@@ -69,9 +84,11 @@ private val DarkColorScheme = darkColorScheme(
 
 
 val ModernShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(24.dp), 
-    large = RoundedCornerShape(32.dp)
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
