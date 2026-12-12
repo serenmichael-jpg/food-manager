@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -338,10 +339,19 @@ fun EditableRecipePreview(
                     modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
                 )
-                FilledTonalIconButton(
-                    onClick = { imageUrl = "" },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-                ) { Icon(Icons.Default.Delete, "Rimuovi foto") }
+                val rotateScope = rememberCoroutineScope()
+                Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalIconButton(onClick = {
+                        val current = imageUrl
+                        rotateScope.launch {
+                            val rotated = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                com.seren.foodmanager.utils.RecipeImage.rotate(current)
+                            }
+                            if (rotated != null && imageUrl == current) imageUrl = rotated
+                        }
+                    }) { Icon(Icons.Default.RotateRight, "Ruota foto") }
+                    FilledTonalIconButton(onClick = { imageUrl = "" }) { Icon(Icons.Default.Delete, "Rimuovi foto") }
+                }
             }
         }
 
