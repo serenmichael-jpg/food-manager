@@ -750,6 +750,25 @@ private fun RecipeEditForm(
                         contentScale = ContentScale.Crop
                     )
                     Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (com.seren.foodmanager.utils.RecipeImage.isEmbedded(form.imageUrl)) {
+                            val scope = rememberCoroutineScope()
+                            var rotating by remember { mutableStateOf(false) }
+                            val latestForm by rememberUpdatedState(form)
+                            FilledTonalIconButton(
+                                enabled = !rotating,
+                                onClick = {
+                                    val startUrl = form.imageUrl
+                                    rotating = true
+                                    scope.launch {
+                                        val rotated = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                            com.seren.foodmanager.utils.RecipeImage.rotate(startUrl)
+                                        }
+                                        if (rotated != null && latestForm.imageUrl == startUrl) onChange(latestForm.copy(imageUrl = rotated))
+                                        rotating = false
+                                    }
+                                }
+                            ) { Icon(Icons.Default.RotateRight, "Ruota foto") }
+                        }
                         FilledTonalIconButton(onClick = onPickImage) { Icon(Icons.Default.Edit, "Cambia foto") }
                         FilledTonalIconButton(onClick = { onChange(form.copy(imageUrl = "")) }) { Icon(Icons.Default.Delete, "Rimuovi foto") }
                     }
