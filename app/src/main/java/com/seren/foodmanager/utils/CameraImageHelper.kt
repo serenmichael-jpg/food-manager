@@ -3,6 +3,7 @@ package com.seren.foodmanager.utils
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -41,8 +42,15 @@ object CameraImageHelper {
                     decoder.isMutableRequired = true
                 }
             } else {
+                // Prima di Android 9 il decoder ignora l'orientamento EXIF: lo applichiamo a mano.
                 @Suppress("DEPRECATION")
-                MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                val raw = MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                val orientation = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use {
+                        ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                    }
+                }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+                RecipeImage.applyOrientation(raw, orientation)
             }
             // Scale bitmap natively if it's too large to avoid OOM or API bounds
             scaleDownBitmap(bitmap)
