@@ -106,35 +106,65 @@ fun WeeklyMenuScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+            Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
                 Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                TabRow(selectedTabIndex = tabIndex) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Menù", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f))
+                }
+                // Storico / Corrente / Prossima come pillole
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     tabs.forEachIndexed { index, tab ->
-                        Tab(
+                        FilterChip(
                             selected = tabIndex == index,
                             onClick = {
                                 showMonthlyCalendar = index == 0
                                 viewModel.jumpToTab(index)
                             },
-                            text = { Text(tab) }
+                            label = { Text(tab) },
+                            shape = CircleShape,
+                            colors = freshChipColors(),
+                            border = null
                         )
                     }
                 }
                 if (!showMonthlyCalendar) {
                     // Frecce per scorrere le settimane, con le date della settimana mostrata
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { viewModel.prevWeek() }) {
                             Icon(Icons.Default.ChevronLeft, contentDescription = "Settimana precedente")
                         }
-                        Text(
-                            weekRangeLabel(uiState.days),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f).clickable { showMonthlyCalendar = true },
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
+                        Column(
+                            Modifier.weight(1f).clickable { showMonthlyCalendar = true },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            uiState.days.firstOrNull()?.let { first ->
+                                Text(
+                                    "Settimana ${first.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                weekRangeLabel(uiState.days),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         IconButton(onClick = { viewModel.nextWeek() }) {
                             Icon(Icons.Default.ChevronRight, contentDescription = "Settimana successiva")
                         }
@@ -234,7 +264,10 @@ fun WeeklyMenuScreen(
                         ExtendedFloatingActionButton(
                             onClick = { viewModel.openShoppingPreview() },
                             icon = { Icon(Icons.Default.ShoppingCart, null) },
-                            text = { Text("Spesa") }
+                            text = { Text("Manda alla spesa") },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 }
@@ -347,52 +380,50 @@ fun DayCard(
     onRemoveRecipe: (String, LocalDate, MealSlot) -> Unit,
     onSlotClick: (String, LocalDate, MealSlot) -> Unit
 ) {
-    val fmt = DateTimeFormatter.ofPattern("EEEE dd MMMM", Locale.ITALIAN)
     val isToday = date == LocalDate.now()
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp),
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = if (isToday) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = if (isToday) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                date.format(fmt).replaceFirstChar { it.uppercase() },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.height(8.dp))
-
-            @Composable
-            fun chip(mealType: String, modifier: Modifier) {
-                val d = date.toString()
-                MealChip(
-                    label = mealLabel(mealType),
-                    recipes = plan.getMealsFor(mealType, d),
-                    isEditable = isEditable,
-                    modifier = modifier,
-                    isAdded = { WeeklyPlan.slotKey(mealType, d, it) in addedKeys },
-                    onAddClick = { onMealClick(mealType, date) },
-                    onRemove = { onRemoveRecipe(mealType, date, it) },
-                    onSlotClick = { onSlotClick(mealType, date, it) }
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            // Giorno: "MER" sopra, numero grande sotto
+            Column(Modifier.width(48.dp)) {
+                Text(
+                    date.format(DateTimeFormatter.ofPattern("EEE", Locale.ITALIAN)).uppercase().take(3),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "${date.dayOfMonth}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
-
-            if (plan.breakfastEnabled || plan.snackEnabled) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (plan.breakfastEnabled) chip("breakfast", Modifier.weight(1f))
-                    if (plan.snackEnabled) chip("snack", Modifier.weight(1f))
-                }
-                if (plan.lunchEnabled || plan.dinnerEnabled) {
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-
-            if (plan.lunchEnabled || plan.dinnerEnabled) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (plan.lunchEnabled) chip("lunch", Modifier.weight(1f))
-                    if (plan.dinnerEnabled) chip("dinner", Modifier.weight(1f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val d = date.toString()
+                MEAL_ORDER.filter {
+                    when (it) {
+                        "breakfast" -> plan.breakfastEnabled
+                        "snack" -> plan.snackEnabled
+                        "lunch" -> plan.lunchEnabled
+                        else -> plan.dinnerEnabled
+                    }
+                }.forEach { mealType ->
+                    MealChip(
+                        label = mealLabel(mealType),
+                        recipes = plan.getMealsFor(mealType, d),
+                        isEditable = isEditable,
+                        modifier = Modifier.fillMaxWidth(),
+                        isAdded = { WeeklyPlan.slotKey(mealType, d, it) in addedKeys },
+                        onAddClick = { onMealClick(mealType, date) },
+                        onRemove = { onRemoveRecipe(mealType, date, it) },
+                        onSlotClick = { onSlotClick(mealType, date, it) }
+                    )
                 }
             }
         }
@@ -410,36 +441,33 @@ fun MealChip(
     onRemove: (MealSlot) -> Unit,
     onSlotClick: (MealSlot) -> Unit
 ) {
-    val bg = if (recipes.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .padding(10.dp)
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
-                if (isEditable) {
-                    Box(
-                        modifier = Modifier
-                            .clickable(onClick = onAddClick)
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Aggiungi", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
+    // Etichetta senza emoji: "☀️ Pranzo" -> "Pranzo"
+    val cleanLabel = label.substringAfter(' ', label)
+    Row(modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+        Text(
+            cleanLabel,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(76.dp).padding(top = 2.dp)
+        )
+        Column(Modifier.weight(1f)) {
             if (recipes.isEmpty()) {
-                if (!isEditable) {
-                    Text("—", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (isEditable) {
+                    Text(
+                        "+ aggiungi",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable(onClick = onAddClick).padding(vertical = 2.dp)
+                    )
+                } else {
+                    Text("—", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 recipes.forEach { recipe ->
                     val clickable = isEditable || recipe.recipeId.isNotEmpty()
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                         Column(
                             modifier = Modifier.weight(1f).then(
                                 if (clickable) Modifier.clickable { onSlotClick(recipe) } else Modifier
@@ -449,17 +477,17 @@ fun MealChip(
                                 recipe.recipeName,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             val extra = buildList {
-                                recipe.servings?.let { add("👥 $it") }
-                                if (recipe.recipeId.isNotEmpty() && isAdded(recipe)) add("🛒 in lista")
+                                recipe.servings?.let { add("$it pers.") }
+                                if (recipe.recipeId.isNotEmpty() && isAdded(recipe)) add("in lista spesa")
                             }
                             if (extra.isNotEmpty()) {
                                 Text(
-                                    extra.joinToString("  "),
+                                    extra.joinToString(" · "),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -468,10 +496,18 @@ fun MealChip(
                                 Icons.Default.Close,
                                 contentDescription = "Rimuovi",
                                 modifier = Modifier.size(18.dp).clickable { onRemove(recipe) },
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
+                }
+                if (isEditable) {
+                    Text(
+                        "+ altro",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable(onClick = onAddClick).padding(vertical = 2.dp)
+                    )
                 }
             }
         }

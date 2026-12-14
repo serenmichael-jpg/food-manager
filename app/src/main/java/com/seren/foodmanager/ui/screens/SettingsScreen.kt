@@ -27,6 +27,12 @@ import androidx.compose.material.icons.filled.Refresh
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.Edit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,38 +98,60 @@ fun SettingsScreen(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 0.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp)
         ) {
             item {
                 Text(
-                    text = "Generale",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    "Impostazioni",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(bottom = 16.dp)
                 )
+            }
+
+            // Scheda profilo verde: nickname + famiglia (tocca per cambiare nickname)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clickable { showNicknameDialog = true }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onPrimary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            (nickname?.takeIf { it.isNotBlank() } ?: "?").take(1).uppercase(),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            nickname?.takeIf { it.isNotBlank() } ?: "Imposta un nickname",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Text(
+                            "Famiglia " + (familyGroup?.name ?: "…"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                        )
+                    }
+                    Icon(Icons.Default.Edit, contentDescription = "Cambia nickname", tint = MaterialTheme.colorScheme.onPrimary)
+                }
+                SectionTitle("Generale")
             }
 
             item {
                 ListItem(
-                    headlineContent = { Text("Nickname") },
-                    supportingContent = { Text(nickname ?: "Non impostato") },
-                    leadingContent = { Icon(Icons.Default.Person, contentDescription = null) },
-                    modifier = Modifier.clickable { showNicknameDialog = true }
-                )
-                HorizontalDivider()
-            }
-
-            item {
-                ListItem(
-                    headlineContent = { Text("Famiglia") },
-                    supportingContent = { Text(familyGroup?.name ?: "Caricamento...") },
-                    leadingContent = { Icon(Icons.Default.Group, contentDescription = null) }
-                )
-                HorizontalDivider()
-            }
-
-            item {
-                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { Text("Versione ${com.seren.foodmanager.BuildConfig.VERSION_NAME}") },
                     supportingContent = { Text("Tocca per cercare aggiornamenti") },
                     leadingContent = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
@@ -134,6 +162,7 @@ fun SettingsScreen(
 
             item {
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { Text("Statistiche d'uso") },
                     supportingContent = { Text("Cosa usate di più, dal registro delle operazioni") },
                     leadingContent = { Icon(Icons.Default.BarChart, contentDescription = null) },
@@ -146,6 +175,7 @@ fun SettingsScreen(
                 val inviteCode = familyGroup?.inviteCode ?: "Caricamento..."
                 val context = LocalContext.current
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { Text("Codice Invito") },
                     supportingContent = { Text(inviteCode) },
                     leadingContent = { Icon(Icons.Default.VpnKey, contentDescription = null) },
@@ -167,6 +197,7 @@ fun SettingsScreen(
                 val themeText = if (isDark) "Attivato" else "Disattivato"
 
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { Text("Tema Scuro") },
                     supportingContent = { Text(themeText) },
                     leadingContent = { Icon(Icons.Default.Bedtime, contentDescription = null) },
@@ -182,13 +213,7 @@ fun SettingsScreen(
             }
 
             item {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "Ricette (visibilità info nelle schede)",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
+                SectionTitle("Schede ricette")
             }
 
             val recipeSettings = listOf(
@@ -205,6 +230,7 @@ fun SettingsScreen(
                 val (label, stateAndAction) = recipeSettings[index]
                 val (isChecked, onCheckedChange) = stateAndAction
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { Text(label) },
                     trailingContent = {
                         Switch(
@@ -218,13 +244,7 @@ fun SettingsScreen(
             }
 
             item {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "Pasti Settimanali (agisce sui nuovi menù)",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
+                SectionTitle("Menù settimanale")
             }
 
             item {
@@ -232,6 +252,7 @@ fun SettingsScreen(
                 var showServingsDialog by remember { mutableStateOf(false) }
 
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { Text("Porzioni di default nel Menù") },
                     supportingContent = { Text("$defaultServings persone") },
                     leadingContent = { Icon(Icons.Default.Group, contentDescription = null) },
@@ -321,6 +342,7 @@ fun SettingsScreen(
                 val (label, stateAndAction) = mealSettings[index]
                 val (isChecked, onCheckedChange) = stateAndAction
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { Text(label) },
                     trailingContent = {
                         Switch(
@@ -340,6 +362,7 @@ fun SettingsScreen(
                 val context = LocalContext.current
 
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { Text("Gestisci categorie") },
                     leadingContent = { Icon(Icons.Default.Category, contentDescription = null) },
                     modifier = Modifier.clickable { showCategoryDialog = true }
@@ -413,6 +436,7 @@ fun SettingsScreen(
                 val ingredients by viewModel.ingredients.collectAsState()
 
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { Text("Gestisci ingredienti") },
                     leadingContent = { Icon(Icons.Default.Kitchen, contentDescription = null) },
                     modifier = Modifier.clickable { showIngredientDialog = true }
@@ -483,13 +507,7 @@ fun SettingsScreen(
                 }
             }
             item {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "Strumenti Benessere (AI)",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
+                SectionTitle("Strumenti IA")
             }
 
             item {
@@ -498,6 +516,7 @@ fun SettingsScreen(
                 val uiState by recipesViewModel.uiState.collectAsState()
                 
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     headlineContent = { 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Aggiorna storico")
@@ -525,3 +544,16 @@ fun SettingsScreen(
             }
         }
     }
+
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = androidx.compose.ui.unit.TextUnit(0.06f, androidx.compose.ui.unit.TextUnitType.Em),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 24.dp, bottom = 4.dp)
+    )
+}

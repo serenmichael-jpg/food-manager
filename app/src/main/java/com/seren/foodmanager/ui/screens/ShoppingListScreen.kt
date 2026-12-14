@@ -1,5 +1,10 @@
 package com.seren.foodmanager.ui.screens
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.seren.foodmanager.ui.theme.*
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
@@ -76,15 +81,25 @@ fun ShoppingListScreen(
 
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // ── Intestazione grande ───────────────────────────────────────
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+                Text("Spesa", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+                val toBuy = uiState.items.count { !it.archived && !it.checked }
+                Text(
+                    when (toBuy) { 0 -> "Niente da comprare"; 1 -> "1 cosa da comprare"; else -> "$toBuy cose da comprare" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             // ── Barra unica: cerca o aggiungi ─────────────────────────────
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
+                TextField(
                     value = uiState.searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
-                    placeholder = { Text("Aggiungi o cerca...", style = MaterialTheme.typography.bodyMedium) },
+                    placeholder = { Text("Aggiungi un prodotto", style = MaterialTheme.typography.bodyMedium) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Default.Add, "Aggiungi", tint = MaterialTheme.colorScheme.primary) },
@@ -100,13 +115,13 @@ fun ShoppingListScreen(
                         imeAction = ImeAction.Done
                     ),
                     keyboardActions = KeyboardActions(onDone = { addTyped() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary
+                    colors = TextFieldDefaults.colors(
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent
                     ),
-                    shape = CircleShape
+                    shape = RoundedCornerShape(22.dp)
                 )
 
                 var showSortMenu by remember { mutableStateOf(false) }
@@ -201,9 +216,9 @@ fun ShoppingListScreen(
                     .sortedBy { ShoppingCategories.orderOf(it.first) }
 
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 104.dp),
+                    columns = GridCells.Adaptive(minSize = 100.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 96.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -225,7 +240,7 @@ fun ShoppingListScreen(
 
                     groups.forEach { (category, catItems) ->
                         item(key = "h_$category", span = { GridItemSpan(maxLineSpan) }) {
-                            SectionHeader("${ShoppingCategories.emojiFor(category)}  $category", catItems.size)
+                            SectionHeader(category, catItems.size)
                         }
                         items(catItems, key = { it.id }) { item ->
                             ShoppingTile(
@@ -244,7 +259,7 @@ fun ShoppingListScreen(
                         item(key = "h_recent", span = { GridItemSpan(maxLineSpan) }) {
                             Column {
                                 Spacer(Modifier.height(12.dp))
-                                SectionHeader("🕘  Recenti", archivedItems.size)
+                                SectionHeader("Recenti", archivedItems.size)
                                 Text(
                                     "Tocca per rimettere in lista, tieni premuto per eliminare",
                                     style = MaterialTheme.typography.bodySmall,
@@ -329,11 +344,11 @@ fun ShoppingListScreen(
 @Composable
 private fun SectionHeader(title: String, count: Int) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp, end = 4.dp),
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface)
+        Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+            letterSpacing = 0.06.em, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(8.dp))
         Text("$count", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -344,17 +359,19 @@ private fun SectionHeader(title: String, count: Int) {
 @Composable
 fun ShoppingTile(item: ShoppingItem, recent: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val category = ShoppingCategories.displayCategory(item.category, item.name)
+    val (tint, onTint) = aisleTint(category)
     val container = when {
-        recent -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        recent -> Color.Transparent
         item.checked -> MaterialTheme.colorScheme.surfaceVariant
-        else -> MaterialTheme.colorScheme.primaryContainer
+        else -> tint
     }
     val content = when {
         recent || item.checked -> MaterialTheme.colorScheme.onSurfaceVariant
-        else -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> onTint
     }
     Card(
-        modifier = Modifier.fillMaxWidth().height(if (recent) 84.dp else 96.dp),
+        modifier = Modifier.fillMaxWidth().height(if (recent) 72.dp else 88.dp),
+        border = if (recent) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = container),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -368,8 +385,10 @@ fun ShoppingTile(item: ShoppingItem, recent: Boolean, onClick: () -> Unit, onLon
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                ShoppingCategories.emojiFor(category),
-                style = if (recent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
+                item.name.trim().take(1).uppercase(),
+                style = if (recent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = content
             )
             Text(
                 item.name,
@@ -486,4 +505,15 @@ fun ReaddShoppingItemDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
     )
+}
+
+
+/** Tinta pastello per reparto (stile "Fresco"): ogni reparto ha il suo colore. */
+@Composable
+private fun aisleTint(category: String): Pair<Color, Color> {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val light = listOf(TileGreen, TileBlue, TileAmber, TileRose, TileLilac, TileSand)
+    val night = listOf(TileGreenDark, TileBlueDark, TileAmberDark, TileRoseDark, TileLilacDark, TileSandDark)
+    val idx = (ShoppingCategories.orderOf(category).coerceAtLeast(0)) % light.size
+    return if (dark) night[idx] else light[idx]
 }

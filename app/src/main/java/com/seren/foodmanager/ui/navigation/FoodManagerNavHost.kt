@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.MenuBook
@@ -147,9 +149,11 @@ fun FoodManagerNavHost() {
                         enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
                     ) {
+                        Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         NavigationBar(
                             tonalElevation = 0.dp,
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = MaterialTheme.colorScheme.background
                         ) {
                             bottomNavItems.forEach { screen ->
                                 val selected = currentDestination?.hierarchy?.any { it.route == screen.route } == true
@@ -160,7 +164,14 @@ fun FoodManagerNavHost() {
                                             contentDescription = screen.label
                                         )
                                     },
-                                    label = { Text(screen.label?.uppercase() ?: "", style = MaterialTheme.typography.labelSmall) },
+                                    label = {
+                                        Text(
+                                            screen.label ?: "",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    },
                                     selected = selected,
                                     onClick = {
                                         navController.navigate(screen.route) {
@@ -171,13 +182,14 @@ fun FoodManagerNavHost() {
                                     },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor   = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor   = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor   = MaterialTheme.colorScheme.onSurface,
                                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         indicatorColor      = MaterialTheme.colorScheme.primaryContainer
                                     )
                                 )
                             }
+                        }
                         }
                     }
                 }
