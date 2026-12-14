@@ -13,7 +13,6 @@ object NotificationHelper {
     // Nomi univoci per sostituire il lavoro se ci sono notifiche spam dello stesso tipo
     private const val WORK_MENU = "work_notif_menu"
     private const val WORK_RECIPE = "work_notif_recipe"
-    private const val WORK_SHOPPING = "work_notif_shopping"
 
     fun scheduleMenuNotification(context: Context, familyId: String, userId: String, userName: String) {
         scheduleNotification(context, WORK_MENU, familyId, userId, userName, "MENU")
@@ -21,10 +20,6 @@ object NotificationHelper {
 
     fun scheduleRecipeNotification(context: Context, familyId: String, userId: String, userName: String) {
         scheduleNotification(context, WORK_RECIPE, familyId, userId, userName, "RECIPE")
-    }
-
-    fun scheduleShoppingNotification(context: Context, familyId: String, userId: String, userName: String) {
-        scheduleNotification(context, WORK_SHOPPING, familyId, userId, userName, "SHOPPING")
     }
 
     private fun scheduleNotification(

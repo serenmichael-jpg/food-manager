@@ -15,7 +15,9 @@ import javax.inject.Inject
 import android.content.Context
 import com.google.firebase.auth.FirebaseAuth
 import com.seren.foodmanager.data.repository.SettingsRepository
-import com.seren.foodmanager.utils.NotificationHelper
+import com.seren.foodmanager.utils.ShoppingNotificationBatcher
+import com.seren.foodmanager.utils.ShoppingNotificationBatcher.Change
+import com.google.firebase.firestore.Source
 import com.seren.foodmanager.utils.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.firstOrNull
@@ -28,11 +30,27 @@ class ShoppingListRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ShoppingListRepository {
 
-    private suspend fun triggerNotification(familyId: String) {
+    /** Mette le modifiche in coda: la famiglia riceve un'unica notifica ogni 5 minuti. */
+    private suspend fun triggerNotification(familyId: String, changes: List<ShoppingNotificationBatcher.Entry>) {
+        if (changes.isEmpty()) return
         val user = auth.currentUser ?: return
         val nick = settingsRepository.nicknameFlow.firstOrNull()
         val name = nick?.takeIf { it.isNotBlank() } ?: user.displayName ?: "Utente"
-        NotificationHelper.scheduleShoppingNotification(context, familyId, user.uid, name)
+        try {
+            ShoppingNotificationBatcher.record(context, familyId, user.uid, name, changes)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun change(name: String, change: ShoppingNotificationBatcher.Change) =
+        listOf(ShoppingNotificationBatcher.Entry(name, change))
+
+    /** Stato attuale dell'articolo dalla cache locale (la lista è già in ascolto, quindi è aggiornata). */
+    private suspend fun cachedItem(familyId: String, itemId: String): ShoppingItem? = try {
+        listCollection(familyId).document(itemId).get(Source.CACHE).await().toObject(ShoppingItem::class.java)
+    } catch (e: Exception) {
+        null
     }
 
     private fun listCollection(familyId: String) =
@@ -56,7 +74,7 @@ class ShoppingListRepositoryImpl @Inject constructor(
         val toSave = item.copy(id = id, createdAt = System.currentTimeMillis())
         listCollection(item.familyId).document(id).set(toSave).await()
         appLogger.logEvent("add_shopping_item", mapOf("itemName" to item.name, "source" to item.source.name))
-        triggerNotification(item.familyId)
+        triggerNotification(item.familyId, change(item.name, Change.ADDED))
     }
 
     override suspend fun toggleItem(familyId: String, itemId: String, checked: Boolean) {
@@ -64,8 +82,10 @@ class ShoppingListRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteItem(familyId: String, itemId: String) {
+        val before = cachedItem(familyId, itemId)
         listCollection(familyId).document(itemId).delete().await()
-        triggerNotification(familyId)
+        // Pulizia dei Recenti (articoli archiviati): non interessa all'altro, niente notifica
+        if (before != null && !before.archived) triggerNotification(familyId, change(before.name, Change.REMOVED))
     }
 
     override suspend fun clearCheckedItems(familyId: String) {
@@ -76,7 +96,10 @@ class ShoppingListRepositoryImpl @Inject constructor(
         checked.documents.forEach { batch.delete(it.reference) }
         batch.commit().await()
         appLogger.logEvent("clear_checked_shopping_items", mapOf("count" to checked.documents.size))
-        triggerNotification(familyId)
+        triggerNotification(familyId, checked.documents.mapNotNull { doc ->
+            doc.getString("name")?.takeIf { doc.getBoolean("archived") != true }
+                ?.let { ShoppingNotificationBatcher.Entry(it, Change.REMOVED) }
+        })
     }
 
     /**
@@ -160,7 +183,9 @@ class ShoppingListRepositoryImpl @Inject constructor(
             batch.commit().await()
         }
 
-        if (writes.isNotEmpty()) triggerNotification(familyId)
+        if (writes.isNotEmpty()) {
+            triggerNotification(familyId, writes.map { ShoppingNotificationBatcher.Entry(it.second.name, Change.ADDED) })
+        }
     }
 
     override suspend fun addItemsFromRecipe(familyId: String, recipe: Recipe, addedBy: String) {
@@ -271,7 +296,18 @@ class ShoppingListRepositoryImpl @Inject constructor(
     }
 
     override suspend fun updateItem(item: ShoppingItem) {
+        val before = cachedItem(item.familyId, item.id)
         listCollection(item.familyId).document(item.id).set(item).await()
-        triggerNotification(item.familyId)
+        val what = when {
+            before == null -> if (item.archived) null else Change.EDITED
+            !before.archived && item.archived -> Change.BOUGHT          // tocco = comprato (va nei Recenti)
+            before.archived && !item.archived -> Change.ADDED           // rimesso in lista da Recenti / Annulla
+            item.archived -> null                                        // modifiche dentro i Recenti
+            !before.checked && item.checked -> Change.BOUGHT
+            before.checked && !item.checked -> Change.ADDED
+            before.name != item.name || before.quantity != item.quantity || before.category != item.category -> Change.EDITED
+            else -> null
+        }
+        if (what != null) triggerNotification(item.familyId, change(item.name, what))
     }
 }
