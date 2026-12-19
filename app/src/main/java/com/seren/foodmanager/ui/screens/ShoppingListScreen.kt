@@ -58,6 +58,14 @@ fun ShoppingListScreen(
     val focusManager = LocalFocusManager.current
     LaunchedEffect(familyId) { viewModel.loadList(familyId) }
 
+    // Durante la spesa lo schermo non va mai in stand-by: resta acceso finché
+    // questa schermata è visibile e torna normale appena si cambia sezione.
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+
     fun showUndo(message: String, original: ShoppingItem) {
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
