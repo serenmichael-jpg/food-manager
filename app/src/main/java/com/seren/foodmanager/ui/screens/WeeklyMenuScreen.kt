@@ -29,6 +29,8 @@ import com.seren.foodmanager.data.model.WeeklyPlan
 import com.seren.foodmanager.ui.viewmodel.AiSuggestState
 import com.seren.foodmanager.ui.viewmodel.ShoppingPreviewState
 import com.seren.foodmanager.ui.viewmodel.WeeklyMenuViewModel
+import com.seren.foodmanager.utils.BitepalSender
+import com.seren.foodmanager.utils.BitepalText
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -87,6 +89,7 @@ fun WeeklyMenuScreen(
     val tabs = listOf("Storico", "Corrente", "Prossima")
     val listState = rememberLazyListState()
     var isEditMode by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     val settingsViewModel: com.seren.foodmanager.ui.viewmodel.SettingsViewModel = hiltViewModel()
     val defaultServings by settingsViewModel.defaultMenuServings.collectAsState()
@@ -232,6 +235,14 @@ fun WeeklyMenuScreen(
                             onSlotClick = { mealType, clickDate, slot ->
                                 if (isEditable) slotActions = Triple(clickDate, mealType, slot)
                                 else if (slot.recipeId.isNotEmpty()) onRecipeClick(slot.recipeId)
+                            },
+                            onSendToBitepal = { slots ->
+                                // I piatti scritti a mano (senza ricetta) vanno con il solo nome
+                                val text = slots.joinToString("\n\n") { slot ->
+                                    val recipe = recipesForMenu.find { slot.recipeId.isNotEmpty() && it.id == slot.recipeId }
+                                    BitepalText.forRecipe(recipe ?: Recipe(name = slot.recipeName))
+                                }
+                                BitepalSender.send(context, text)
                             }
                         )
                     }
@@ -378,9 +389,13 @@ fun DayCard(
     addedKeys: Set<String>,
     onMealClick: (String, LocalDate) -> Unit,
     onRemoveRecipe: (String, LocalDate, MealSlot) -> Unit,
-    onSlotClick: (String, LocalDate, MealSlot) -> Unit
+    onSlotClick: (String, LocalDate, MealSlot) -> Unit,
+    onSendToBitepal: (List<MealSlot>) -> Unit
 ) {
-    val isToday = date == LocalDate.now()
+    val today = LocalDate.now()
+    val isToday = date == today
+    // Si registra quello che si è mangiato: il collegamento compare solo per oggi e ieri
+    val canSendToBitepal = isToday || date == today.minusDays(1)
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp),
         shape = MaterialTheme.shapes.medium,
@@ -414,15 +429,19 @@ fun DayCard(
                         else -> plan.dinnerEnabled
                     }
                 }.forEach { mealType ->
+                    val slots = plan.getMealsFor(mealType, d)
                     MealChip(
                         label = mealLabel(mealType),
-                        recipes = plan.getMealsFor(mealType, d),
+                        recipes = slots,
                         isEditable = isEditable,
                         modifier = Modifier.fillMaxWidth(),
                         isAdded = { WeeklyPlan.slotKey(mealType, d, it) in addedKeys },
                         onAddClick = { onMealClick(mealType, date) },
                         onRemove = { onRemoveRecipe(mealType, date, it) },
-                        onSlotClick = { onSlotClick(mealType, date, it) }
+                        onSlotClick = { onSlotClick(mealType, date, it) },
+                        onSendToBitepal = if (canSendToBitepal && slots.isNotEmpty()) {
+                            { onSendToBitepal(slots) }
+                        } else null
                     )
                 }
             }
@@ -439,18 +458,43 @@ fun MealChip(
     isAdded: (MealSlot) -> Boolean,
     onAddClick: () -> Unit,
     onRemove: (MealSlot) -> Unit,
-    onSlotClick: (MealSlot) -> Unit
+    onSlotClick: (MealSlot) -> Unit,
+    onSendToBitepal: (() -> Unit)? = null
 ) {
     // Etichetta senza emoji: "☀️ Pranzo" -> "Pranzo"
     val cleanLabel = label.substringAfter(' ', label)
     Row(modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-        Text(
-            cleanLabel,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(76.dp).padding(top = 2.dp)
-        )
+        Column(Modifier.width(76.dp)) {
+            Text(
+                cleanLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            if (onSendToBitepal != null) {
+                Row(
+                    modifier = Modifier
+                        .clickable(onClickLabel = "Manda a Bitepal", onClick = onSendToBitepal)
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Send,
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "Bitepal",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
         Column(Modifier.weight(1f)) {
             if (recipes.isEmpty()) {
                 if (isEditable) {
