@@ -595,6 +595,20 @@ fun RecipeDetailScreen(
                         }
                     }
                 }
+                OutlinedButton(
+                    onClick = {
+                        com.seren.foodmanager.utils.BitepalSender.send(
+                            context,
+                            com.seren.foodmanager.utils.BitepalText.forRecipe(r)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    shape = androidx.compose.foundation.shape.CircleShape
+                ) {
+                    Icon(Icons.Default.Send, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Manda a Bitepal (1 persona)")
+                }
             }
             val hasNutrition = r.calories > 0 || r.carbohydrates > 0f || r.fats > 0f || r.proteins > 0f || r.nutritionalIndex > 0
             if (hasNutrition) {
