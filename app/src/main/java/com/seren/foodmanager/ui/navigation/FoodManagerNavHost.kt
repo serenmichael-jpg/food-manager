@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
@@ -174,11 +173,7 @@ fun FoodManagerNavHost() {
                                     },
                                     selected = selected,
                                     onClick = {
-                                        navController.navigate(screen.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
+                                        navController.navigateToTab(screen.route)
                                     },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor   = MaterialTheme.colorScheme.primary,
@@ -207,10 +202,7 @@ fun FoodManagerNavHost() {
                             userId = userId,
                             recipesForMenu = allRecipes.recipes,
                             onGoToShoppingList = {
-                                navController.navigate(Screen.ShoppingList.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                }
+                                navController.navigateToTab(Screen.ShoppingList.route)
                             },
                             onRecipeClick = { recipeId ->
                                 navController.navigate(Screen.RecipeDetail.createRoute(recipeId))
@@ -242,10 +234,7 @@ fun FoodManagerNavHost() {
                             onNavigateBack = { navController.popBackStack() },
                             onAddToShoppingList = { recipe ->
                                 shoppingViewModel.importFromRecipe(familyId, recipe, userId)
-                                navController.navigate(Screen.ShoppingList.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                }
+                                navController.navigateToTab(Screen.ShoppingList.route)
                             }
                         )
                     }
@@ -272,11 +261,7 @@ fun FoodManagerNavHost() {
                             userId = userId,
                             initialTab = tab,
                             onNavigateBack = { navController.popBackStack() },
-                            onImportSuccess = {
-                                navController.navigate(Screen.Recipes.route) {
-                                    popUpTo(Screen.ImportRecipe.route) { inclusive = true }
-                                }
-                            }
+                            onImportSuccess = { navController.finishImport() }
                         )
                     }
 
